@@ -2577,3 +2577,11 @@ restoreGame();
 render();
 updateAmbientButton();
 if (!tutorialSeen()) openTutorial();
+
+// The offline app shell: the service worker precaches the game files so the
+// installed app launches with no network. Quietly ignored where unavailable.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
