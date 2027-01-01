@@ -68,6 +68,7 @@ const STORE_KEY = 'arful-solitary.best.v1';
 const STATS_KEY = 'arful-solitary.stats.v1';
 const DEALS_KEY = 'arful-solitary.deals.v1';
 const DAILY_KEY = 'arful-solitary.daily.v1';
+const SAVE_KEY = 'arful-solitary.save.v1';
 const RECENT_DEALS_MAX = 6;
 
 let drawCount = 1;
@@ -544,6 +545,106 @@ function recordDailyResult(date, result) {
   saveDailyResults(results);
 }
 
+// -------------------------------------------------------- save and resume ---
+
+// The unfinished game is kept after every move and undo, so closing or
+// reloading the app drops the player back where they were. It is cleared when
+// a game is won or a new one starts.
+function saveGame() {
+  if (winRecorded) return;
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      version: 1,
+      mode,
+      drawCount,
+      spiderSuits,
+      daily: daily ? dayKey(daily) : null,
+      elapsed: timer.elapsed,
+      cursor,
+      history,
+    }));
+  } catch (err) {
+    // storage unavailable: the game just isn't kept
+  }
+}
+
+function clearSave() {
+  try {
+    localStorage.removeItem(SAVE_KEY);
+  } catch (err) {
+    // storage unavailable: nothing to clear
+  }
+}
+
+function parseDayKey(key) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key));
+  if (!m) return null;
+  const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function isSavedState(state, gameMode) {
+  if (!state || typeof state !== 'object') return false;
+  if (gameMode === 'klondike') {
+    return Array.isArray(state.stock) && Array.isArray(state.waste)
+      && Array.isArray(state.foundations) && state.foundations.length === 4
+      && Array.isArray(state.tableau) && state.tableau.length === 7;
+  }
+  if (gameMode === 'spider') {
+    return Array.isArray(state.stock) && Array.isArray(state.tableau)
+      && state.tableau.length === 10 && Array.isArray(state.foundations);
+  }
+  return false;
+}
+
+function restoreGame() {
+  let raw = null;
+  try {
+    raw = localStorage.getItem(SAVE_KEY);
+  } catch (err) {
+    return false;
+  }
+  if (!raw) return false;
+
+  let save = null;
+  try {
+    save = JSON.parse(raw);
+  } catch (err) {
+    return false;
+  }
+  if (!save || save.version !== 1) return false;
+  if (save.mode !== 'klondike' && save.mode !== 'spider') return false;
+  if (!Array.isArray(save.history) || !save.history.length) return false;
+
+  const entries = save.history
+    .filter(entry => entry && typeof entry.score === 'number' && isSavedState(entry.state, save.mode));
+  if (!entries.length) return false;
+
+  const at = Number.isInteger(save.cursor) && save.cursor >= 0 && save.cursor < entries.length
+    ? save.cursor
+    : entries.length - 1;
+
+  const rules = save.mode === 'spider' ? spiderRules : klondikeRules;
+  if (rules.isWon(entries[at].state)) return false; // a finished game is never kept
+
+  mode = save.mode;
+  if (mode === 'klondike') drawCount = save.drawCount === 3 ? 3 : 1;
+  else spiderSuits = save.spiderSuits === 2 || save.spiderSuits === 4 ? save.spiderSuits : 1;
+
+  const restored = parseDayKey(save.daily);
+  if (save.daily && !restored) return false;
+  daily = restored;
+
+  history = entries;
+  cursor = at;
+  state = history[cursor].state;
+  baseScore = history[cursor].score;
+  timer.elapsed = Number.isFinite(save.elapsed) ? Math.max(0, save.elapsed) : 0;
+  winRecorded = false;
+  celebrated = false;
+  return true;
+}
+
 function openDailyPanel() {
   renderCalendar();
   dailyPanel.hidden = false;
@@ -688,6 +789,7 @@ function checkWin() {
   if (winRecorded || !activeRules().isWon(state)) return;
   winRecorded = true;
   stopTimer();
+  clearSave();
 
   const time = elapsedNow();
   const finalScore = liveScore();
@@ -827,6 +929,7 @@ function commit(next, delta = 0, move = null) {
   startTimer();
   checkWin();
   render();
+  saveGame();
 }
 
 function attemptMove(move) {
@@ -854,6 +957,7 @@ function stepHistory(delta) {
   if (spiderBoard) spiderBoard.clearSelection();
   if (activeRules().isWon(state)) checkWin();
   render();
+  saveGame();
 }
 
 // --------------------------------------------------------------- pointer ---
@@ -1116,6 +1220,7 @@ function setTheme(next) {
 
 function startNewGame(options = {}) {
   stopAuto();
+  clearSave();
   // Leaving an unfinished game that had moves counts as a loss.
   if (!winRecorded && cursor > 0) {
     recordResult(false);
@@ -1205,4 +1310,7 @@ redoBtn.addEventListener('click', () => stepHistory(1));
 hintBtn.addEventListener('click', showHint);
 autoBtn.addEventListener('click', startAutoComplete);
 
+// Drop back into the saved unfinished game if there is one, quietly and
+// without recording anything; otherwise keep the fresh deal above.
+restoreGame();
 render();
