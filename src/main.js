@@ -5,11 +5,16 @@ import {
 
 const board = document.getElementById('board');
 const winOverlay = document.getElementById('win');
+const undoBtn = document.getElementById('undo');
+const redoBtn = document.getElementById('redo');
+const movesEl = document.getElementById('moves');
 const GAP = 6;
 const CARD_RATIO = 1.45;
 const DRAG_THRESHOLD = 6;
 
 let state = newGame();
+let history = [state]; // every legal state since the deal, current one at cursor
+let cursor = 0;
 let selected = null; // { pile, index, cardIndex, cards }
 let gesture = null;  // pointer gesture in progress
 let drag = null;     // active drag
@@ -171,6 +176,9 @@ function render() {
   }
 
   winOverlay.hidden = !isWon(state);
+  undoBtn.disabled = cursor === 0;
+  redoBtn.disabled = cursor >= history.length - 1;
+  movesEl.textContent = String(cursor);
 }
 
 // -------------------------------------------------------------- locating ---
@@ -253,13 +261,31 @@ function moveFor(info, target) {
   return null;
 }
 
-function attemptMove(move) {
-  const next = applyMove(state, move);
-  if (!next) return false;
+function commit(next) {
+  history = history.slice(0, cursor + 1);
+  history.push(next);
+  cursor = history.length - 1;
   state = next;
   selected = null;
   render();
+}
+
+function attemptMove(move) {
+  const next = applyMove(state, move);
+  if (!next) return false;
+  commit(next);
   return true;
+}
+
+function stepHistory(delta) {
+  const next = cursor + delta;
+  if (next < 0 || next >= history.length) return;
+  if (drag) endDrag();
+  cursor = next;
+  state = history[cursor];
+  selected = null;
+  gesture = null;
+  render();
 }
 
 // --------------------------------------------------------------- pointer ---
@@ -425,9 +451,7 @@ function onPointerUp(e) {
     if (move) {
       const next = applyMove(state, move);
       if (next) {
-        state = next;
-        selected = null;
-        render();
+        commit(next);
         return;
       }
     }
@@ -442,6 +466,8 @@ function onPointerUp(e) {
 
 function startNewGame() {
   state = newGame();
+  history = [state];
+  cursor = 0;
   selected = null;
   gesture = null;
   drag = null;
@@ -458,5 +484,7 @@ window.addEventListener('pointercancel', onPointerUp);
 window.addEventListener('resize', () => render());
 document.getElementById('new-game').addEventListener('click', startNewGame);
 document.getElementById('win-new').addEventListener('click', startNewGame);
+undoBtn.addEventListener('click', () => stepHistory(-1));
+redoBtn.addEventListener('click', () => stepHistory(1));
 
 render();
