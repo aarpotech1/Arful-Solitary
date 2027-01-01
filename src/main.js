@@ -52,6 +52,10 @@ const dealForm = document.getElementById('deal-form');
 const dealInput = document.getElementById('deal-input');
 const dealRecent = document.getElementById('deal-recent');
 const dealClose = document.getElementById('deal-close');
+const dealTimed5 = document.getElementById('deal-timed-5');
+const dealTimed10 = document.getElementById('deal-timed-10');
+const timeLeftWrap = document.getElementById('time-left-wrap');
+const timeLeftEl = document.getElementById('time-left');
 const dealNumberEl = document.getElementById('deal-number');
 const winDealEl = document.getElementById('win-deal');
 const winScoreEl = document.getElementById('win-score');
@@ -143,6 +147,10 @@ let lastWin = null; // details of the game just won, for the share card
 let lastTap = null; // { id, at } of the last card tap, for double-tap moves
 let animate = false; // true only while rendering a move, undo or redo
 let replaying = false; // stepping through a finished game's history
+let timeLimit = null; // seconds on the clock for a timed game, or null
+let timedOut = false; // a timed game ran out: board locked
+let countdownId = null;
+let countdownEndsAt = 0;
 let statsTab = 'all'; // which game the statistics panel is showing
 
 // One record per game type, plus the All tab that sums them.
@@ -361,7 +369,7 @@ function updateHud() {
   const autoRunning = !!autoTimer;
   const spiderMode = mode === 'spider';
   const won = activeRules().isWon(state);
-  winOverlay.hidden = !won;
+  winOverlay.hidden = !won && !timedOut;
   if (won && !celebrated) {
     celebrated = true;
     celebrate(sparkleCanvas);
@@ -373,7 +381,7 @@ function updateHud() {
   spiderBoardEl.hidden = mode !== 'spider';
   freecellBoardEl.hidden = mode !== 'freecell';
 
-  const locked = autoRunning || replaying;
+  const locked = autoRunning || replaying || timedOut;
   undoBtn.disabled = locked || cursor === 0;
   redoBtn.disabled = locked || cursor >= history.length - 1;
   hintBtn.hidden = false;
@@ -540,6 +548,12 @@ function describeBest(entry) {
 function updateStats() {
   scoreEl.textContent = String(liveScore());
   timeEl.textContent = formatTime(elapsedNow());
+  const countingDown = !!countdownId;
+  timeLeftWrap.hidden = !countingDown;
+  if (countingDown) {
+    const seconds = Math.ceil(Math.max(0, countdownEndsAt - Date.now()) / 1000);
+    timeLeftEl.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  }
   bestEl.textContent = describeBest(bestEntry());
   if (mode === 'spider') {
     difficultyBtn.textContent = state.suits > 1 ? `${state.suits} suits` : '1 suit';
@@ -626,6 +640,17 @@ function dealNumber(value) {
   closeDealPanel();
   startNewGame({ seed });
   return true;
+}
+
+// The timed options in the deal picker: the board in the field, or a random
+// one when the field is not a number, against the clock.
+function dealTimed(minutes) {
+  const text = dealInput.value.trim();
+  const seed = /^\d{1,10}$/.test(text)
+    ? Number(text) >>> 0
+    : 1 + Math.floor(Math.random() * 999999999);
+  closeDealPanel();
+  startNewGame({ seed, timed: minutes });
 }
 
 // -------------------------------------------------------- daily archive ---
@@ -1301,6 +1326,48 @@ function startTimer() {
   timer.id = setInterval(updateStats, 250);
 }
 
+// ---------------------------------------------------------- countdown ------
+
+// The race clock for a timed game: it runs from the deal, beside the normal
+// timer, and locks the board when it reaches zero. A win stops it and the
+// usual best-time records apply.
+function startCountdown() {
+  stopCountdown();
+  countdownEndsAt = Date.now() + timeLimit * 1000;
+  countdownId = setInterval(tickCountdown, 250);
+  updateStats();
+}
+
+function stopCountdown() {
+  if (countdownId) clearInterval(countdownId);
+  countdownId = null;
+}
+
+function tickCountdown() {
+  if (!countdownId) return;
+  updateStats();
+  if (Date.now() >= countdownEndsAt) {
+    stopCountdown();
+    handleTimeout();
+  }
+}
+
+function handleTimeout() {
+  timedOut = true;
+  stopTimer();
+  stopAuto();
+  playBuzz();
+  winTextEl.textContent = 'Out of time.';
+  winScoreEl.textContent = String(liveScore());
+  winTimeEl.textContent = formatTime(elapsedNow());
+  winBestEl.textContent = describeBest(bestEntry());
+  winDealEl.textContent = String(state.seed);
+  shareBtn.hidden = true;
+  winReplayBtn.hidden = true;
+  winOverlay.hidden = false;
+  render(); // lock the board and refresh the HUD
+}
+
 function stopTimer() {
   if (!timer.running) return;
   timer.elapsed = Date.now() - timer.startedAt;
@@ -1324,6 +1391,7 @@ function checkWin() {
   if (winRecorded || !activeRules().isWon(state)) return;
   winRecorded = true;
   stopTimer();
+  stopCountdown();
   clearSave();
 
   const time = elapsedNow();
@@ -1560,7 +1628,7 @@ function autoCompleteAvailable() {
 }
 
 function showHint() {
-  if (autoTimer || replaying) return;
+  if (autoTimer || replaying || timedOut) return;
   selected = null;
   if (spiderBoard) spiderBoard.clearSelection();
   hint = activeRules().findHint(state);
@@ -1618,7 +1686,7 @@ function autoStep() {
 }
 
 function startAutoComplete() {
-  if (autoTimer || replaying || !autoCompleteAvailable()) return;
+  if (autoTimer || replaying || timedOut || !autoCompleteAvailable()) return;
   selected = null;
   hint = null;
   autoDraws = 0;
@@ -1733,7 +1801,7 @@ function highlightTarget(target) {
 
 function onPointerDown(e) {
   if (e.button !== undefined && e.button !== 0) return;
-  if (autoTimer || replaying) return;
+  if (autoTimer || replaying || timedOut) return;
   const cardEl = e.target.closest ? e.target.closest('.card') : null;
   const slotEl = e.target.closest ? e.target.closest('.slot') : null;
   if (!cardEl && !slotEl) return;
@@ -2027,6 +2095,11 @@ function setTheme(next) {
 function startNewGame(options = {}) {
   stopAuto();
   endReplay();
+  stopCountdown();
+  timeLimit = null;
+  timedOut = false;
+  shareBtn.hidden = false;
+  winReplayBtn.hidden = false;
   clearSave();
   // Leaving an unfinished game that had moves counts as a loss.
   if (!winRecorded && cursor > 0) {
@@ -2065,12 +2138,14 @@ function startNewGame(options = {}) {
   drag = null;
   hint = null;
   lastTap = null;
+  if (options.timed) timeLimit = options.timed === 10 ? 600 : 300;
   resetTimer();
   for (const el of cardEls.values()) el.remove();
   cardEls.clear();
   if (spiderBoard) spiderBoard.reset();
   if (freecellBoard) freecellBoard.reset();
   render();
+  if (timeLimit) startCountdown();
 }
 
 buildSlots();
@@ -2079,7 +2154,7 @@ buildThemePicker();
 themeBtn.addEventListener('click', () => { themePanel.hidden = false; });
 themeClose.addEventListener('click', () => { themePanel.hidden = true; });
 spiderBoard = createSpiderBoard(spiderBoardEl, {
-  getState: () => (mode === 'spider' && !replaying ? state : null),
+  getState: () => (mode === 'spider' && !replaying && !timedOut ? state : null),
   onMove: (move) => attemptMove(move),
   onIllegalDrop: () => { playBuzz(); hapticIllegal(); },
   refresh: () => render(),
@@ -2088,7 +2163,7 @@ spiderBoard = createSpiderBoard(spiderBoardEl, {
   isAnimating: () => animate,
 });
 freecellBoard = createFreeCellBoard(freecellBoardEl, {
-  getState: () => (mode === 'freecell' && !replaying ? state : null),
+  getState: () => (mode === 'freecell' && !replaying && !timedOut ? state : null),
   onMove: (move) => attemptMove(move),
   onIllegalDrop: () => { playBuzz(); hapticIllegal(); },
   refresh: () => render(),
@@ -2158,6 +2233,8 @@ dealForm.addEventListener('submit', (e) => {
   if (!dealNumber(dealInput.value)) dealInput.classList.add('is-invalid');
 });
 dealInput.addEventListener('input', () => dealInput.classList.remove('is-invalid'));
+dealTimed5.addEventListener('click', () => dealTimed(5));
+dealTimed10.addEventListener('click', () => dealTimed(10));
 undoBtn.addEventListener('click', () => stepHistory(-1));
 redoBtn.addEventListener('click', () => stepHistory(1));
 hintBtn.addEventListener('click', showHint);

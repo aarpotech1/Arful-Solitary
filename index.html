@@ -34,6 +34,7 @@
     <button id="deal-btn" class="btn btn-small" type="button">Deal</button>
     <span>Score <b id="score">0</b></span>
     <span>Time <b id="time">0:00</b></span>
+    <span id="time-left-wrap" hidden>Left <b id="time-left">5:00</b></span>
     <span>Best <b id="best">&mdash;</b></span>
     <span>Deal <b id="deal-number">&mdash;</b></span>
     <span id="daily-tag" hidden><span id="daily-kind">Daily</span> <b id="daily-date"></b></span>
@@ -85,6 +86,10 @@
       <button class="btn" type="submit">Deal</button>
     </form>
     <p class="deal-note">The same number always deals the same board.</p>
+    <div class="deal-timed">
+      <button id="deal-timed-5" class="btn btn-small" type="button">Timed 5:00</button>
+      <button id="deal-timed-10" class="btn btn-small" type="button">Timed 10:00</button>
+    </div>
     <div class="deal-recent" id="deal-recent"></div>
     <button id="deal-close" class="btn" type="button">Close</button>
   </div>

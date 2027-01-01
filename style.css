@@ -928,6 +928,13 @@ body {
   letter-spacing: 0.04em;
 }
 
+.deal-timed {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin: 10px 0 0;
+}
+
 .deal-recent {
   display: flex;
   flex-wrap: wrap;
