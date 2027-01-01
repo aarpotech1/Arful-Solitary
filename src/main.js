@@ -11,6 +11,7 @@ import { celebrate } from './sparkle.js';
 import { createCardEl } from './cards.js';
 import * as spiderRules from './spider-rules.js';
 import { createSpiderBoard } from './spider-ui.js';
+import { CARD_BACKS, PALETTES, loadTheme, saveTheme, applyTheme } from './theme.js';
 
 const board = document.getElementById('board');
 const spiderBoardEl = document.getElementById('spider-board');
@@ -49,6 +50,11 @@ const winTimeEl = document.getElementById('win-time');
 const winBestEl = document.getElementById('win-best');
 const sparkleCanvas = document.getElementById('sparkle');
 const soundBtn = document.getElementById('sound');
+const themeBtn = document.getElementById('theme-btn');
+const themePanel = document.getElementById('theme-panel');
+const themeClose = document.getElementById('theme-close');
+const themeBacksEl = document.getElementById('theme-backs');
+const themePalettesEl = document.getElementById('theme-palettes');
 const GAP = 6;
 const CARD_RATIO = 1.45;
 const DRAG_THRESHOLD = 6;
@@ -73,6 +79,7 @@ let geo = null;      // measured layout for the current state
 let winRecorded = false;
 let daily = null;    // Date of the daily deal being played, or null
 let hint = null;     // { move, cardIds, target } currently highlighted
+let theme = loadTheme();
 let autoTimer = null;
 let autoDraws = 0;
 let celebrated = false;
@@ -103,7 +110,7 @@ function buildSlots() {
     if (key.startsWith('foundation-')) {
       const suit = Number(key.split('-')[1]);
       el.textContent = SUIT_SYMBOLS[suit];
-      el.style.color = isRed(suit * 13) ? 'rgba(255, 158, 196, 0.55)' : 'rgba(150, 216, 255, 0.5)';
+      el.classList.add(isRed(suit * 13) ? 'slot-red' : 'slot-dark');
     }
     board.appendChild(el);
     slotEls.set(key, el);
@@ -930,6 +937,64 @@ function onPointerUp(e) {
 
 // ------------------------------------------------------------------ boot ---
 
+function buildThemePicker() {
+  themeBacksEl.textContent = '';
+  for (const back of CARD_BACKS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'theme-swatch';
+    btn.dataset.back = back.id;
+    const card = document.createElement('span');
+    card.className = 'swatch-card';
+    card.dataset.back = back.id;
+    const label = document.createElement('span');
+    label.textContent = back.name;
+    btn.append(card, label);
+    btn.addEventListener('click', () => setTheme({ ...theme, back: back.id }));
+    themeBacksEl.appendChild(btn);
+  }
+
+  themePalettesEl.textContent = '';
+  for (const palette of PALETTES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'theme-swatch';
+    btn.dataset.palette = palette.id;
+    const suits = document.createElement('span');
+    suits.className = `swatch-suits swatch-${palette.id}`;
+    const dark = document.createElement('i');
+    dark.className = 's-dark';
+    dark.textContent = SUIT_SYMBOLS[0];
+    const red = document.createElement('i');
+    red.className = 's-red';
+    red.textContent = SUIT_SYMBOLS[1];
+    suits.append(dark, red);
+    const label = document.createElement('span');
+    label.textContent = palette.name;
+    btn.append(suits, label);
+    btn.addEventListener('click', () => setTheme({ ...theme, palette: palette.id }));
+    themePalettesEl.appendChild(btn);
+  }
+
+  updateThemePicker();
+}
+
+function updateThemePicker() {
+  for (const btn of themeBacksEl.children) {
+    btn.classList.toggle('is-active', btn.dataset.back === theme.back);
+  }
+  for (const btn of themePalettesEl.children) {
+    btn.classList.toggle('is-active', btn.dataset.palette === theme.palette);
+  }
+}
+
+function setTheme(next) {
+  theme = { back: next.back, palette: next.palette };
+  applyTheme(theme);
+  saveTheme(theme);
+  updateThemePicker();
+}
+
 function startNewGame(options = {}) {
   stopAuto();
   // Leaving an unfinished game that had moves counts as a loss.
@@ -966,6 +1031,10 @@ function startNewGame(options = {}) {
 }
 
 buildSlots();
+applyTheme(theme);
+buildThemePicker();
+themeBtn.addEventListener('click', () => { themePanel.hidden = false; });
+themeClose.addEventListener('click', () => { themePanel.hidden = true; });
 spiderBoard = createSpiderBoard(spiderBoardEl, {
   getState: () => (mode === 'spider' ? state : null),
   onMove: (move) => attemptMove(move),

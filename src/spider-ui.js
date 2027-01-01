@@ -145,9 +145,8 @@ export function createSpiderBoard(boardEl, hooks) {
       const suit = state.foundations[i];
       el.textContent = suit != null ? SUIT_SYMBOLS[suit] : '';
       el.classList.toggle('has-run', suit != null);
-      el.style.color = suit != null
-        ? (isRed(suit * 13) ? 'rgba(255, 158, 196, 0.9)' : 'rgba(160, 226, 255, 0.9)')
-        : 'rgba(140, 170, 230, 0.28)';
+      el.classList.toggle('run-red', suit != null && isRed(suit * 13));
+      el.classList.toggle('run-dark', suit != null && !isRed(suit * 13));
     });
 
     const deals = dealsRemaining(state);

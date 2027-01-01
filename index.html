@@ -29,6 +29,7 @@
     <button id="daily" class="btn btn-small" type="button">Daily</button>
     <button id="mode-btn" class="btn btn-small" type="button">Spider</button>
     <button id="stats-btn" class="btn btn-small" type="button">Stats</button>
+    <button id="theme-btn" class="btn btn-small" type="button">Deck</button>
     <button id="deal-btn" class="btn btn-small" type="button">Deal</button>
     <span>Score <b id="score">0</b></span>
     <span>Time <b id="time">0:00</b></span>
@@ -39,6 +40,16 @@
 </header>
 <main id="board" class="board" aria-label="Klondike solitaire board"></main>
 <main id="spider-board" class="board" aria-label="Spider solitaire board" hidden></main>
+<div id="theme-panel" class="win" hidden>
+  <div class="win-card">
+    <h2>Deck &amp; colours</h2>
+    <h3 class="theme-heading">Card backs</h3>
+    <div class="theme-grid" id="theme-backs"></div>
+    <h3 class="theme-heading">Suit colours</h3>
+    <div class="theme-grid" id="theme-palettes"></div>
+    <button id="theme-close" class="btn" type="button">Close</button>
+  </div>
+</div>
 <div id="deal-panel" class="win" hidden>
   <div class="win-card">
     <h2>Deal number</h2>
