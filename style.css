@@ -693,6 +693,50 @@ body {
   justify-content: center;
 }
 
+.week-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0 16px;
+}
+
+.week-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid rgba(var(--slot-rgb), 0.28);
+  border-radius: 14px;
+  background: rgba(10, 16, 34, 0.5);
+  color: #dbe4ff;
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.week-row .week-name {
+  flex: 1;
+  text-align: left;
+}
+
+.week-row .week-deal {
+  color: rgba(190, 210, 255, 0.6);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.week-row .week-mark {
+  width: 18px;
+  text-align: center;
+}
+
+.week-row.is-win .week-mark { color: #7dffb2; }
+.week-row.is-loss .week-mark { color: #ff8a8a; }
+.week-row.is-current {
+  border-color: rgba(var(--accent-rgb), 0.6);
+  box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.3);
+}
+
 .stats-tabs {
   display: flex;
   flex-wrap: wrap;

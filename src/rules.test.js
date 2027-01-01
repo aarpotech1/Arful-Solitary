@@ -3,7 +3,7 @@
 
 import {
   newGame, applyMove, isWon, createDeck, shuffle, mulberry32,
-  rankOf, isRed, isRun, scoreDelta, findHint, findAutoMove, dailySeed,
+  rankOf, isRed, isRun, scoreDelta, findHint, findAutoMove, dailySeed, weeklySeed, weekStart,
 } from './rules.js';
 
 const SPADE = r => r;
@@ -290,6 +290,21 @@ export function runTests() {
     JSON.stringify(newGame(dayA).tableau) === JSON.stringify(newGame(dayA2).tableau));
   check('a daily deal still deals all 52 cards once',
     [...newGame(dayA).stock, ...newGame(dayA).tableau.flat()].map(c => c.id).sort((x, y) => x - y).every((v, i) => v === i));
+
+  // --- Weekly challenge seed ---------------------------------------------
+  // January 6th 2025 is a Monday; January 12th its Sunday, ISO week 2.
+  const weekMon = weeklySeed(new Date(2025, 0, 6));
+  const weekSun = weeklySeed(new Date(2025, 0, 12));
+  const weekNext = weeklySeed(new Date(2025, 0, 13));
+  check('the weekly seed is the same every day of one ISO week',
+    weekMon === weekSun && weekMon === 202502);
+  check('a new week deals from a new seed', weekNext === 202503 && weekNext !== weekMon);
+  check('the weekly seed is deterministic', weekMon === weeklySeed(new Date(2025, 0, 8, 18, 30)));
+  check('weekStart lands on the Monday of the week',
+    weekStart(new Date(2025, 0, 12)).getDay() === 1
+    && weekStart(new Date(2025, 0, 12)).getDate() === 6);
+  check('a weekly deal still deals all 52 cards once',
+    [...newGame(weekMon).stock, ...newGame(weekMon).tableau.flat()].map(c => c.id).sort((x, y) => x - y).every((v, i) => v === i));
 
   return results;
 }

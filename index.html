@@ -36,7 +36,7 @@
     <span>Time <b id="time">0:00</b></span>
     <span>Best <b id="best">&mdash;</b></span>
     <span>Deal <b id="deal-number">&mdash;</b></span>
-    <span id="daily-tag" hidden>Daily <b id="daily-date"></b></span>
+    <span id="daily-tag" hidden><span id="daily-kind">Daily</span> <b id="daily-date"></b></span>
   </div>
 </header>
 <main id="board" class="board" aria-label="Klondike solitaire board"></main>
@@ -54,13 +54,21 @@
 </div>
 <div id="daily-panel" class="win" hidden>
   <div class="win-card daily-card">
-    <h2>Daily deals</h2>
-    <p class="daily-month" id="daily-month"></p>
-    <p class="daily-rate" id="daily-rate"></p>
-    <div class="cal-grid cal-week">
-      <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+    <h2>Challenges</h2>
+    <div class="stats-tabs" id="challenge-tabs"></div>
+    <div id="daily-view">
+      <p class="daily-month" id="daily-month"></p>
+      <p class="daily-rate" id="daily-rate"></p>
+      <div class="cal-grid cal-week">
+        <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+      </div>
+      <div class="cal-grid" id="cal-grid"></div>
     </div>
-    <div class="cal-grid" id="cal-grid"></div>
+    <div id="weekly-view" hidden>
+      <p class="daily-month" id="weekly-current"></p>
+      <p class="daily-rate" id="weekly-rate"></p>
+      <div class="week-list" id="week-list"></div>
+    </div>
     <button id="daily-close" class="btn" type="button">Close</button>
   </div>
 </div>

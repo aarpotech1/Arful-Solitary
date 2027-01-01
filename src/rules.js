@@ -41,6 +41,26 @@ export function dailySeed(date = new Date()) {
   return date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
 }
 
+// Seed for an ISO week (year * 100 + week number), so every player gets the
+// same weekly challenge board, whatever day of that week they open the game.
+export function weeklySeed(date = new Date()) {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = (d.getUTCDay() + 6) % 7; // Monday is 0
+  d.setUTCDate(d.getUTCDate() - dayNum + 3); // the Thursday of this ISO week
+  const isoYear = d.getUTCFullYear();
+  const firstThursday = new Date(Date.UTC(isoYear, 0, 4));
+  firstThursday.setUTCDate(firstThursday.getUTCDate() - ((firstThursday.getUTCDay() + 6) % 7) + 3);
+  const week = 1 + Math.round((d.getTime() - firstThursday.getTime()) / (7 * 24 * 3600 * 1000));
+  return isoYear * 100 + week;
+}
+
+// The Monday that starts the ISO week containing `date`, in local time.
+export function weekStart(date = new Date()) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d;
+}
+
 export function newGame(seed = Date.now() >>> 0, drawCount = 1) {
   const s = seed >>> 0;
   const rand = mulberry32(s);
