@@ -574,6 +574,47 @@ body {
   white-space: nowrap;
 }
 
+.backup {
+  margin: 16px 0 18px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(var(--slot-rgb), 0.2);
+}
+
+.backup-title {
+  margin: 0 0 10px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(190, 210, 255, 0.66);
+}
+
+.backup-row {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+
+.backup-text {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 64px;
+  padding: 8px;
+  border: 1px solid rgba(var(--slot-rgb), 0.3);
+  border-radius: 10px;
+  background: rgba(6, 10, 24, 0.7);
+  color: #c9d6f5;
+  font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  resize: vertical;
+}
+
+.backup-status {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: #7dffb2;
+}
+
 .stats-actions {
   display: flex;
   gap: 10px;

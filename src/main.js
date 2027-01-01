@@ -18,7 +18,7 @@ import * as spiderRules from './spider-rules.js';
 import { createSpiderBoard } from './spider-ui.js';
 import * as freecellRules from './freecell-rules.js';
 import { createFreeCellBoard } from './freecell-ui.js';
-import { CARD_BACKS, PALETTES, loadTheme, saveTheme, applyTheme } from './theme.js';
+import { CARD_BACKS, PALETTES, loadTheme, saveTheme, applyTheme, THEME_KEY } from './theme.js';
 
 const board = document.getElementById('board');
 const spiderBoardEl = document.getElementById('spider-board');
@@ -72,6 +72,10 @@ const tutorialDots = document.getElementById('tutorial-dots');
 const tutorialNext = document.getElementById('tutorial-next');
 const tutorialSkip = document.getElementById('tutorial-skip');
 const statsTutorialBtn = document.getElementById('stats-tutorial');
+const backupExportBtn = document.getElementById('backup-export');
+const backupImportBtn = document.getElementById('backup-import');
+const backupTextEl = document.getElementById('backup-text');
+const backupStatusEl = document.getElementById('backup-status');
 const sparkleCanvas = document.getElementById('sparkle');
 const soundBtn = document.getElementById('sound');
 const ambientBtn = document.getElementById('ambient');
@@ -1170,6 +1174,86 @@ function renderBadges() {
   }
 }
 
+// --------------------------------------------------------------- backup ----
+
+// Every locally stored record — per-type stats, best times, the daily,
+// weekly and monthly archives, recent deals and the theme — carried as one
+// paste-able text block. The unfinished-game snapshot and one-off session
+// flags are not records, so they stay out of it.
+const BACKUP_KEYS = [STATS_KEY, STORE_KEY, DAILY_KEY, WEEK_KEY, MONTH_KEY, DEALS_KEY, THEME_KEY];
+let backupStatusTimer = null;
+
+function showBackupStatus(message) {
+  backupStatusEl.textContent = message;
+  backupStatusEl.hidden = false;
+  if (backupStatusTimer) clearTimeout(backupStatusTimer);
+  backupStatusTimer = setTimeout(() => { backupStatusEl.hidden = true; }, 3000);
+}
+
+async function exportBackup() {
+  const records = {};
+  for (const key of BACKUP_KEYS) {
+    try {
+      records[key] = localStorage.getItem(key);
+    } catch (err) {
+      records[key] = null;
+    }
+  }
+  const text = JSON.stringify({ app: 'arful-solitary', version: 1, records });
+  try {
+    await navigator.clipboard.writeText(text);
+    showBackupStatus('Backup copied to the clipboard.');
+  } catch (err) {
+    backupTextEl.value = text;
+    showBackupStatus('Copy the text in the field below by hand.');
+  }
+}
+
+function importBackup() {
+  const text = backupTextEl.value.trim();
+  if (!text) {
+    showBackupStatus('Paste a backup into the field first.');
+    return;
+  }
+
+  let data = null;
+  try {
+    data = JSON.parse(text);
+  } catch (err) {
+    data = null;
+  }
+  const badBlock = !data || data.app !== 'arful-solitary'
+    || !data.records || typeof data.records !== 'object'
+    || Object.keys(data.records).some(key => !BACKUP_KEYS.includes(key)
+      || (data.records[key] !== null && typeof data.records[key] !== 'string'));
+  if (badBlock) {
+    showBackupStatus("That doesn't look like an Arful Solitary backup.");
+    return;
+  }
+
+  try {
+    for (const key of BACKUP_KEYS) {
+      const raw = data.records[key];
+      if (raw == null) continue; // records absent from the backup stay as they are
+      localStorage.setItem(key, raw);
+    }
+  } catch (err) {
+    showBackupStatus('Storage refused the import.');
+    return;
+  }
+
+  theme = loadTheme();
+  applyTheme(theme);
+  updateThemePicker();
+  updateSoundButton();
+  updateAmbientButton();
+  updateStatsPanel();
+  renderBadges();
+  updateStats();
+  backupTextEl.value = '';
+  showBackupStatus('Backup restored.');
+}
+
 function renderStatsTabs() {
   statsTabsEl.textContent = '';
   for (const tab of STATS_TABS) {
@@ -2057,6 +2141,8 @@ statsTutorialBtn.addEventListener('click', () => {
   statsPanel.hidden = true;
   openTutorial();
 });
+backupExportBtn.addEventListener('click', exportBackup);
+backupImportBtn.addEventListener('click', importBackup);
 tutorialNext.addEventListener('click', () => {
   if (tutorialStep >= TUTORIAL_STEPS.length - 1) closeTutorial();
   else {

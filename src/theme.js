@@ -14,7 +14,7 @@ export const PALETTES = [
   { id: 'aurora', name: 'Aurora' },
 ];
 
-const KEY = 'arful-solitary.theme.v1';
+export const THEME_KEY = 'arful-solitary.theme.v1';
 
 export function defaultTheme() {
   return { back: 'orbital', palette: 'void' };
@@ -23,7 +23,7 @@ export function defaultTheme() {
 export function loadTheme() {
   const fallback = defaultTheme();
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(THEME_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return fallback;
@@ -38,7 +38,7 @@ export function loadTheme() {
 
 export function saveTheme(theme) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(theme));
+    localStorage.setItem(THEME_KEY, JSON.stringify(theme));
   } catch (err) {
     // storage unavailable: the theme just lasts for this session
   }

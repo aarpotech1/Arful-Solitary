@@ -100,6 +100,15 @@
       <div><dt>Best run</dt><dd id="stat-best">0</dd></div>
     </dl>
     <div class="badges" id="badges"></div>
+    <div class="backup">
+      <p class="backup-title">Backup</p>
+      <div class="backup-row">
+        <button id="backup-export" class="btn btn-small" type="button">Export</button>
+        <button id="backup-import" class="btn btn-small" type="button">Import</button>
+      </div>
+      <textarea id="backup-text" class="backup-text" rows="4" placeholder="Paste a backup here to restore it" aria-label="Backup text"></textarea>
+      <p class="backup-status" id="backup-status" hidden></p>
+    </div>
     <div class="stats-actions">
       <button id="stats-tutorial" class="btn btn-small" type="button">Replay tutorial</button>
       <button id="stats-close" class="btn btn-small" type="button">Close</button>
