@@ -7,6 +7,7 @@ import {
   playSlide, playThud, playChime, playBuzz, playWin,
   soundEnabled, setSoundEnabled, unlockAudio,
 } from './audio.js';
+import { hapticPickup, hapticFoundation, hapticIllegal } from './haptics.js';
 import {
   ambientEnabled, setAmbientEnabled, unlockAmbient,
 } from './ambient.js';
@@ -1240,6 +1241,7 @@ function playMoveSound(before, after, move) {
   const flipped = tableauFaceUpCount(after) > tableauFaceUpCount(before);
   if (toFoundation) {
     playThud();
+    hapticFoundation();
     if (flipped) setTimeout(playChime, 95);
   } else if (flipped) {
     playChime();
@@ -1460,6 +1462,7 @@ function startDrag() {
   drag = { info: gesture.info, cardIds: gesture.info.cards.map(card => card.id) };
   selected = null;
   updateSelectionClasses();
+  hapticPickup();
   drag.cardIds.forEach((id, i) => {
     const el = cardEls.get(id);
     if (!el) return;
@@ -1589,7 +1592,10 @@ function onPointerUp(e) {
         return;
       }
     }
-    if (target) playBuzz();
+    if (target) {
+      playBuzz();
+      hapticIllegal();
+    }
     render(); // illegal or missed drop: snap back to the legal layout
     return;
   }
@@ -1709,7 +1715,7 @@ themeClose.addEventListener('click', () => { themePanel.hidden = true; });
 spiderBoard = createSpiderBoard(spiderBoardEl, {
   getState: () => (mode === 'spider' ? state : null),
   onMove: (move) => attemptMove(move),
-  onIllegalDrop: () => playBuzz(),
+  onIllegalDrop: () => { playBuzz(); hapticIllegal(); },
   refresh: () => render(),
   getHint: () => hint,
   clearHint: () => { if (hint) { hint = null; render(); } },
@@ -1718,7 +1724,7 @@ spiderBoard = createSpiderBoard(spiderBoardEl, {
 freecellBoard = createFreeCellBoard(freecellBoardEl, {
   getState: () => (mode === 'freecell' ? state : null),
   onMove: (move) => attemptMove(move),
-  onIllegalDrop: () => playBuzz(),
+  onIllegalDrop: () => { playBuzz(); hapticIllegal(); },
   refresh: () => render(),
   getHint: () => hint,
   clearHint: () => { if (hint) { hint = null; render(); } },

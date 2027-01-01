@@ -6,6 +6,7 @@
 import { createCardEl } from './cards.js';
 import { isSameSuitRun, applyMove as applySpiderMove, dealsRemaining } from './spider-rules.js';
 import { SUIT_SYMBOLS, isRed } from './rules.js';
+import { hapticPickup } from './haptics.js';
 
 const GAP = 4;
 const CARD_RATIO = 1.45;
@@ -306,6 +307,7 @@ export function createSpiderBoard(boardEl, hooks) {
     gesture.dragged = true;
     drag = { info: gesture.info, ids: gesture.info.cards.map(card => card.id) };
     selected = null;
+    hapticPickup();
     drag.ids.forEach((id, i) => {
       const el = cardEls.get(id);
       if (!el) return;

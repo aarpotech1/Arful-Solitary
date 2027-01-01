@@ -8,6 +8,7 @@ import {
   isRun, applyMove as applyFreeCellMove,
 } from './freecell-rules.js';
 import { SUIT_SYMBOLS, isRed, suitOf } from './rules.js';
+import { hapticPickup } from './haptics.js';
 
 const GAP = 4;
 const CARD_RATIO = 1.45;
@@ -398,6 +399,7 @@ export function createFreeCellBoard(boardEl, hooks) {
     gesture.dragged = true;
     drag = { info: gesture.info, ids: gesture.info.cards.map(card => card.id) };
     selected = null;
+    hapticPickup();
     drag.ids.forEach((id, i) => {
       const el = cardEls.get(id);
       if (!el) return;
