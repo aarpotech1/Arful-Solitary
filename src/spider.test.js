@@ -168,5 +168,76 @@ export function runSpiderTests() {
   check('completing a run scores 100',
     spider.scoreDelta(scDone, spider.applyMove(scDone, scDoneMove), scDoneMove) === 100);
 
+  // --- Hints -------------------------------------------------------------
+  st = makeState({
+    tableau: [
+      [card(SPADE, 9, false), card(SPADE, 8), card(SPADE, 7)],
+      [card(HEART, 9)],
+      [], [], [], [], [], [], [], [],
+    ],
+  });
+  h = spider.findHint(st);
+  check('a run that flips a face-down card is the hint',
+    !!h && h.move.type === 'tableauToTableau' && h.move.from === 0
+    && h.move.to === 1 && h.move.cardIndex === 1 && h.cardIds.length === 2
+    && h.target.pile === 'tableau' && h.target.index === 1);
+  check('findHint never mutates the state it was given',
+    st.tableau[0].length === 3 && st.tableau[0][0].faceUp === false);
+
+  st = makeState({
+    tableau: [
+      [card(SPADE, 7)],
+      [card(SPADE, 8)],
+      [], [], [], [], [], [], [], [],
+    ],
+  });
+  h = spider.findHint(st);
+  check('a run landing on the same-suit card it needs is hinted',
+    !!h && h.move.from === 0 && h.move.to === 1 && h.cardIds.length === 1);
+
+  const kingColumns = [
+    [card(SPADE, 12)], [card(HEART, 12)], [card(SPADE, 12)], [card(HEART, 12)],
+    [card(SPADE, 12)], [card(HEART, 12)], [card(SPADE, 12)], [card(HEART, 12)],
+    [card(SPADE, 12)], [card(HEART, 12)],
+  ];
+  const dealStock = new Array(10).fill(0)
+    .map((_, i) => ({ id: i, suit: SPADE, rank: i % 13, faceUp: false }));
+  st = makeState({ stock: dealStock, tableau: kingColumns });
+  h = spider.findHint(st);
+  check('with nothing useful to move, the hint is a stock deal',
+    !!h && h.move.type === 'deal' && h.target.pile === 'stock');
+  st.stock = [];
+  check('with no deal available either, there is no hint', spider.findHint(st) === null);
+
+  st = makeState({
+    tableau: [
+      [card(SPADE, 9), card(SPADE, 8)],
+      [card(HEART, 9)],
+      [], [], [], [], [], [], [], [],
+    ],
+  });
+  check('a run already on the card it needs is not suggested',
+    spider.findHint(st) === null && spider.findAutoMove(st) === null);
+
+  // --- Auto-play ---------------------------------------------------------
+  st = makeState({
+    stock: dealStock.slice(),
+    tableau: [
+      [card(HEART, 7)], [card(SPADE, 8)], [card(SPADE, 12)], [card(HEART, 12)],
+      [card(SPADE, 11)], [card(HEART, 11)], [card(SPADE, 12)], [card(HEART, 12)],
+      [card(SPADE, 12)], [card(HEART, 12)],
+    ],
+  });
+  h = spider.findAutoMove(st);
+  check('auto-play builds a same-suit sequence before dealing',
+    !!h && h.type === 'tableauToTableau' && h.from === 4 && h.to === 2);
+  st = makeState({ stock: dealStock.slice(), tableau: kingColumns });
+  check('with no builds left, auto-play deals from the stock',
+    spider.findAutoMove(st)?.type === 'deal');
+  st.stock = [];
+  check('auto-play stops when nothing is left to do', spider.findAutoMove(st) === null);
+  const doneAuto = makeState({ foundations: new Array(8).fill(SPADE) });
+  check('auto-play stops on a won game', spider.findAutoMove(doneAuto) === null);
+
   return results;
 }

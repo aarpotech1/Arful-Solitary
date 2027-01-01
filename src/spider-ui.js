@@ -14,7 +14,7 @@ const COLUMNS = 10;
 const COMPLETED_SLOTS = 8;
 
 export function createSpiderBoard(boardEl, hooks) {
-  const { getState, onMove, onIllegalDrop, refresh } = hooks;
+  const { getState, onMove, onIllegalDrop, refresh, getHint, clearHint } = hooks;
 
   const cardEls = new Map();
 
@@ -123,6 +123,9 @@ export function createSpiderBoard(boardEl, hooks) {
     measure(state);
 
     const selIds = selected ? new Set(selected.cards.map(card => card.id)) : null;
+    const hint = getHint ? getHint() : null;
+    const hintIds = hint && hint.cardIds ? new Set(hint.cardIds) : null;
+    const hintStock = !!(hint && hint.target && hint.target.pile === 'stock');
     const fontSize = Math.round(geo.cw * 0.24);
 
     for (const card of cards) {
@@ -136,10 +139,12 @@ export function createSpiderBoard(boardEl, hooks) {
       el.style.zIndex = String(p.z);
       el.classList.toggle('face-down', !card.faceUp);
       el.classList.toggle('selected', !!selIds && selIds.has(card.id));
+      el.classList.toggle('hint', !!hintIds && hintIds.has(card.id));
     }
 
     const slotFont = Math.round(geo.cw * 0.42);
     placeSlot(stockSlot, geo.stock, geo.cw, geo.ch, slotFont);
+    stockSlot.classList.toggle('hint-target', hintStock);
     completedSlots.forEach((el, i) => {
       placeSlot(el, geo.completed[i], geo.cw, geo.ch, slotFont);
       const suit = state.foundations[i];
@@ -159,6 +164,8 @@ export function createSpiderBoard(boardEl, hooks) {
       el.style.width = `${geo.cw}px`;
       el.style.height = `${height}px`;
       el.style.transform = `translate3d(${r.x}px, ${r.y}px, 0)`;
+      el.classList.toggle('hint-target',
+        !!hint && !!hint.target && hint.target.pile === 'tableau' && hint.target.index === i);
     });
   }
 
@@ -245,6 +252,7 @@ export function createSpiderBoard(boardEl, hooks) {
   function onPointerDown(e) {
     if (e.button !== undefined && e.button !== 0) return;
     if (!getState()) return;
+    if (clearHint && getHint && getHint()) clearHint();
     const cardEl = e.target.closest ? e.target.closest('.card') : null;
     const slotEl = e.target.closest ? e.target.closest('.slot') : null;
     if (!cardEl && !slotEl) return;

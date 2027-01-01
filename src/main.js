@@ -88,12 +88,13 @@ let hint = null;     // { move, cardIds, target } currently highlighted
 let theme = loadTheme();
 let autoTimer = null;
 let autoDraws = 0;
+let autoSteps = 0;
 let celebrated = false;
 let hintLabelTimer = null;
 
 const timer = { elapsed: 0, startedAt: 0, running: false, id: null };
 
-const klondikeRules = { newGame, applyMove, scoreDelta, isWon };
+const klondikeRules = { newGame, applyMove, scoreDelta, isWon, findHint, findAutoMove };
 
 function activeRules() {
   return mode === 'spider' ? spiderRules : klondikeRules;
@@ -277,9 +278,9 @@ function updateHud() {
 
   undoBtn.disabled = autoRunning || cursor === 0;
   redoBtn.disabled = autoRunning || cursor >= history.length - 1;
-  hintBtn.hidden = spiderMode;
+  hintBtn.hidden = false;
   hintBtn.disabled = autoRunning;
-  autoBtn.hidden = spiderMode || !autoCompleteAvailable();
+  autoBtn.hidden = !autoCompleteAvailable();
   autoBtn.disabled = autoRunning;
   dailyBtn.hidden = spiderMode;
   dealBtn.hidden = spiderMode;
@@ -738,14 +739,15 @@ function playMoveSound(before, after, move) {
 // ----------------------------------------------------------- hint / auto ---
 
 function autoCompleteAvailable() {
-  if (isWon(state)) return false;
+  if (activeRules().isWon(state)) return false;
   return state.tableau.every(column => column.every(card => card.faceUp));
 }
 
 function showHint() {
   if (autoTimer) return;
   selected = null;
-  hint = findHint(state);
+  if (spiderBoard) spiderBoard.clearSelection();
+  hint = activeRules().findHint(state);
   render();
   if (!hint && hintLabelTimer == null) {
     hintBtn.textContent = 'No moves';
@@ -763,7 +765,8 @@ function stopAuto() {
 
 function autoStep() {
   if (!autoTimer) return;
-  const move = findAutoMove(state);
+  const rules = activeRules();
+  const move = rules.findAutoMove(state);
   if (!move) {
     stopAuto();
     render();
@@ -779,14 +782,20 @@ function autoStep() {
   } else {
     autoDraws = 0;
   }
-  const next = applyMove(state, move);
+  autoSteps++; // second safety net for engines with no draw loop (Spider)
+  if (autoSteps > 500) {
+    stopAuto();
+    render();
+    return;
+  }
+  const next = rules.applyMove(state, move);
   if (!next) {
     stopAuto();
     render();
     return;
   }
-  commit(next, scoreDelta(state, next, move), move);
-  if (isWon(next) || !findAutoMove(next)) {
+  commit(next, rules.scoreDelta(state, next, move), move);
+  if (rules.isWon(next) || !rules.findAutoMove(next)) {
     stopAuto();
     render();
   }
@@ -797,6 +806,7 @@ function startAutoComplete() {
   selected = null;
   hint = null;
   autoDraws = 0;
+  autoSteps = 0;
   autoTimer = setInterval(autoStep, 140);
   autoStep();
   render();
@@ -1152,6 +1162,8 @@ spiderBoard = createSpiderBoard(spiderBoardEl, {
   onMove: (move) => attemptMove(move),
   onIllegalDrop: () => playBuzz(),
   refresh: () => render(),
+  getHint: () => hint,
+  clearHint: () => { if (hint) { hint = null; render(); } },
 });
 document.addEventListener('pointerdown', unlockAudio);
 soundBtn.addEventListener('click', () => {

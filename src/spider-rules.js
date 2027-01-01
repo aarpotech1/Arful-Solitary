@@ -144,6 +144,78 @@ export function applyMove(state, move) {
   }
 }
 
+// The most useful legal move, in the Klondike findHint style: a run that
+// uncovers a face-down card, or one that lands on the same-suit card it
+// needs, else a stock deal while one is allowed. Null when the game is stuck.
+export function findHint(state) {
+  if (!state || isWon(state)) return null;
+  let best = null;
+  const consider = (score, move, cardIds, target) => {
+    if (!best || score > best.score) best = { score, move, cardIds, target };
+  };
+
+  for (let from = 0; from < state.tableau.length; from++) {
+    const column = state.tableau[from];
+    for (let i = 0; i < column.length; i++) {
+      if (!column[i].faceUp) continue;
+      const run = column.slice(i);
+      if (!isSameSuitRun(run)) continue;
+      const under = i > 0 ? column[i - 1] : null;
+      if (under && under.faceUp && under.suit === run[0].suit
+        && under.rank === run[0].rank + 1) continue; // already where it belongs
+      const uncovers = !!under && !under.faceUp;
+      for (let to = 0; to < state.tableau.length; to++) {
+        if (to === from) continue;
+        if (!canStackOnTableau(state, run[0], to)) continue;
+        const target = state.tableau[to];
+        const empty = !target.length;
+        if (empty && i === 0) continue; // shifting a whole column helps nothing
+        const top = target[target.length - 1];
+        const builds = !empty && top.suit === run[0].suit && top.rank === run[0].rank + 1;
+        if (!builds && !uncovers) continue;
+        consider((uncovers ? 100 : 0) + (builds ? 80 : 0) + (run.length > 1 ? 4 : 0),
+          { type: 'tableauToTableau', from, to, cardIndex: i },
+          run.map(card => card.id), { pile: 'tableau', index: to });
+      }
+    }
+  }
+
+  if (canDeal(state)) {
+    consider(10, { type: 'deal' }, [], { pile: 'stock', index: 0 });
+  }
+  return best;
+}
+
+// The next move that keeps the endgame rolling once every card is face up:
+// a run onto the same-suit card it needs, else a stock deal; null when
+// nothing is left to do. The game loop caps how long it may run.
+export function findAutoMove(state) {
+  if (!state || isWon(state)) return null;
+
+  for (let from = 0; from < state.tableau.length; from++) {
+    const column = state.tableau[from];
+    for (let i = 0; i < column.length; i++) {
+      if (!column[i].faceUp) continue;
+      const run = column.slice(i);
+      if (!isSameSuitRun(run)) continue;
+      const under = i > 0 ? column[i - 1] : null;
+      if (under && under.faceUp && under.suit === run[0].suit
+        && under.rank === run[0].rank + 1) continue; // already placed
+      for (let to = 0; to < state.tableau.length; to++) {
+        if (to === from) continue;
+        const target = state.tableau[to];
+        if (!target.length) continue;
+        const top = target[target.length - 1];
+        if (top.suit !== run[0].suit || top.rank !== run[0].rank + 1) continue;
+        return { type: 'tableauToTableau', from, to, cardIndex: i };
+      }
+    }
+  }
+
+  if (canDeal(state)) return { type: 'deal' };
+  return null;
+}
+
 export function scoreDelta(before, after, move) {
   if (!before || !after || !move) return 0;
   let points = 0;
