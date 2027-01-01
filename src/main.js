@@ -14,10 +14,13 @@ import { celebrate } from './sparkle.js';
 import { createCardEl } from './cards.js';
 import * as spiderRules from './spider-rules.js';
 import { createSpiderBoard } from './spider-ui.js';
+import * as freecellRules from './freecell-rules.js';
+import { createFreeCellBoard } from './freecell-ui.js';
 import { CARD_BACKS, PALETTES, loadTheme, saveTheme, applyTheme } from './theme.js';
 
 const board = document.getElementById('board');
 const spiderBoardEl = document.getElementById('spider-board');
+const freecellBoardEl = document.getElementById('freecell-board');
 const winOverlay = document.getElementById('win');
 const winTextEl = document.getElementById('win-text');
 const modeBtn = document.getElementById('mode-btn');
@@ -88,8 +91,9 @@ const RECENT_DEALS_MAX = 6;
 
 let drawCount = 1;
 let spiderSuits = 1;
-let mode = 'klondike'; // 'klondike' or 'spider'
+let mode = 'klondike'; // 'klondike', 'spider' or 'freecell'
 let spiderBoard = null;
+let freecellBoard = null;
 let state = newGame(undefined, drawCount);
 let baseScore = 0; // points from moves and undo penalties, before the time penalty
 let history = [{ state, score: 0 }]; // every legal snapshot, current one at cursor
@@ -119,6 +123,7 @@ const STATS_TABS = [
   { id: 'spider-1', label: '1 suit' },
   { id: 'spider-2', label: '2 suits' },
   { id: 'spider-4', label: '4 suits' },
+  { id: 'freecell', label: 'FreeCell' },
 ];
 
 const timer = { elapsed: 0, startedAt: 0, running: false, id: null };
@@ -126,7 +131,9 @@ const timer = { elapsed: 0, startedAt: 0, running: false, id: null };
 const klondikeRules = { newGame, applyMove, scoreDelta, isWon, findHint, findAutoMove };
 
 function activeRules() {
-  return mode === 'spider' ? spiderRules : klondikeRules;
+  if (mode === 'spider') return spiderRules;
+  if (mode === 'freecell') return freecellRules;
+  return klondikeRules;
 }
 
 const cardEls = new Map(); // card id -> element
@@ -242,11 +249,13 @@ function updateSelectionClasses() {
 
 function render() {
   // Show the active board before measuring it, so the layout sees real sizes.
-  const spiderMode = mode === 'spider';
-  board.hidden = spiderMode;
-  spiderBoardEl.hidden = !spiderMode;
+  board.hidden = mode !== 'klondike';
+  spiderBoardEl.hidden = mode !== 'spider';
+  freecellBoardEl.hidden = mode !== 'freecell';
 
-  if (spiderMode) {
+  if (mode === 'freecell') {
+    if (freecellBoard) freecellBoard.render(state);
+  } else if (mode === 'spider') {
     if (spiderBoard) spiderBoard.render(state);
   } else {
     renderKlondike();
@@ -322,8 +331,9 @@ function updateHud() {
     celebrated = false;
   }
 
-  board.hidden = spiderMode;
-  spiderBoardEl.hidden = !spiderMode;
+  board.hidden = mode !== 'klondike';
+  spiderBoardEl.hidden = mode !== 'spider';
+  freecellBoardEl.hidden = mode !== 'freecell';
 
   undoBtn.disabled = autoRunning || cursor === 0;
   redoBtn.disabled = autoRunning || cursor >= history.length - 1;
@@ -331,12 +341,15 @@ function updateHud() {
   hintBtn.disabled = autoRunning;
   autoBtn.hidden = !autoCompleteAvailable();
   autoBtn.disabled = autoRunning;
-  dailyBtn.hidden = spiderMode;
-  dealBtn.hidden = spiderMode;
-  dailyTag.hidden = spiderMode || !daily;
-  modeBtn.textContent = spiderMode ? 'Klondike' : 'Spider';
+  dailyBtn.hidden = mode === 'spider';
+  dealBtn.hidden = mode === 'spider';
+  difficultyBtn.hidden = mode === 'freecell';
+  dailyTag.hidden = mode === 'spider' || !daily;
+  modeBtn.textContent = mode === 'klondike' ? 'Spider'
+    : mode === 'spider' ? 'FreeCell' : 'Klondike';
   movesEl.textContent = String(cursor);
   updateSoundButton();
+  updateAmbientButton();
   updateStats();
 }
 
@@ -491,6 +504,8 @@ function updateStats() {
   bestEl.textContent = describeBest(bestEntry());
   if (mode === 'spider') {
     difficultyBtn.textContent = state.suits > 1 ? `${state.suits} suits` : '1 suit';
+  } else if (mode === 'freecell') {
+    difficultyBtn.textContent = 'FreeCell';
   } else {
     difficultyBtn.textContent = state.drawCount === 3 ? 'Draw 3' : 'Draw 1';
   }
@@ -649,6 +664,11 @@ function isSavedState(state, gameMode) {
     return Array.isArray(state.stock) && Array.isArray(state.tableau)
       && state.tableau.length === 10 && Array.isArray(state.foundations);
   }
+  if (gameMode === 'freecell') {
+    return Array.isArray(state.cells) && state.cells.length === 4
+      && Array.isArray(state.foundations) && state.foundations.length === 4
+      && Array.isArray(state.tableau) && state.tableau.length === 8;
+  }
   return false;
 }
 
@@ -679,7 +699,9 @@ function restoreGame() {
     ? save.cursor
     : entries.length - 1;
 
-  const rules = save.mode === 'spider' ? spiderRules : klondikeRules;
+  const rules = save.mode === 'spider' ? spiderRules
+    : save.mode === 'freecell' ? freecellRules
+    : klondikeRules;
   if (rules.isWon(entries[at].state)) return false; // a finished game is never kept
 
   mode = save.mode;
@@ -767,9 +789,9 @@ function renderCalendar() {
 }
 
 function statsKey() {
-  return mode === 'spider'
-    ? `spider-${state.suits}`
-    : `klondike-${state.drawCount === 3 ? 3 : 1}`;
+  if (mode === 'spider') return `spider-${state.suits}`;
+  if (mode === 'freecell') return 'freecell';
+  return `klondike-${state.drawCount === 3 ? 3 : 1}`;
 }
 
 function sanitizeGames(games) {
@@ -982,7 +1004,9 @@ function resetTimer() {
 }
 
 function bestKey() {
-  return mode === 'spider' ? `spider-${state.suits}` : String(state.drawCount);
+  if (mode === 'spider') return `spider-${state.suits}`;
+  if (mode === 'freecell') return 'freecell';
+  return String(state.drawCount);
 }
 
 function checkWin() {
@@ -1005,16 +1029,20 @@ function checkWin() {
 
   winTextEl.textContent = mode === 'spider'
     ? 'All eight runs cleared off the board.'
-    : 'All 52 cards reached their foundations.';
+    : mode === 'freecell'
+      ? 'All 52 cards are home.'
+      : 'All 52 cards reached their foundations.';
   winScoreEl.textContent = String(finalScore);
   winTimeEl.textContent = formatTime(time);
   winBestEl.textContent = describeBest(entry);
   winDealEl.textContent = String(state.seed);
   lastWin = {
-    game: mode === 'spider' ? 'Spider' : 'Klondike',
+    game: mode === 'spider' ? 'Spider' : mode === 'freecell' ? 'FreeCell' : 'Klondike',
     difficulty: mode === 'spider'
       ? (state.suits > 1 ? `${state.suits} suits` : '1 suit')
-      : (state.drawCount === 3 ? 'Draw 3' : 'Draw 1'),
+      : mode === 'freecell'
+        ? 'FreeCell'
+        : (state.drawCount === 3 ? 'Draw 3' : 'Draw 1'),
     deal: state.seed,
     moves: cursor,
     time,
@@ -1197,7 +1225,8 @@ function playMoveSound(before, after, move) {
   const completed = mode === 'spider'
     && after.foundations.length > before.foundations.length;
   const toFoundation = completed
-    || move.type === 'wasteToFoundation' || move.type === 'tableauToFoundation';
+    || move.type === 'wasteToFoundation' || move.type === 'tableauToFoundation'
+    || move.type === 'cellToFoundation';
   const flipped = tableauFaceUpCount(after) > tableauFaceUpCount(before);
   if (toFoundation) {
     playThud();
@@ -1328,6 +1357,7 @@ function stepHistory(delta) {
   gesture = null;
   hint = null;
   if (spiderBoard) spiderBoard.clearSelection();
+  if (freecellBoard) freecellBoard.clearSelection();
   if (activeRules().isWon(state)) checkWin();
   animate = true;
   render();
@@ -1610,6 +1640,9 @@ function startNewGame(options = {}) {
     if (options.suits) spiderSuits = options.suits === 4 ? 4 : options.suits === 2 ? 2 : 1;
     if (options.drawCount) drawCount = options.drawCount === 3 ? 3 : 1;
     state = spiderRules.newGame(seed, spiderSuits);
+  } else if (mode === 'freecell') {
+    if (options.drawCount) drawCount = options.drawCount === 3 ? 3 : 1;
+    state = freecellRules.newGame(seed);
   } else {
     if (options.drawCount) drawCount = options.drawCount === 3 ? 3 : 1;
     state = newGame(seed, drawCount);
@@ -1629,6 +1662,7 @@ function startNewGame(options = {}) {
   for (const el of cardEls.values()) el.remove();
   cardEls.clear();
   if (spiderBoard) spiderBoard.reset();
+  if (freecellBoard) freecellBoard.reset();
   render();
 }
 
@@ -1639,6 +1673,15 @@ themeBtn.addEventListener('click', () => { themePanel.hidden = false; });
 themeClose.addEventListener('click', () => { themePanel.hidden = true; });
 spiderBoard = createSpiderBoard(spiderBoardEl, {
   getState: () => (mode === 'spider' ? state : null),
+  onMove: (move) => attemptMove(move),
+  onIllegalDrop: () => playBuzz(),
+  refresh: () => render(),
+  getHint: () => hint,
+  clearHint: () => { if (hint) { hint = null; render(); } },
+  isAnimating: () => animate,
+});
+freecellBoard = createFreeCellBoard(freecellBoardEl, {
+  getState: () => (mode === 'freecell' ? state : null),
   onMove: (move) => attemptMove(move),
   onIllegalDrop: () => playBuzz(),
   refresh: () => render(),
@@ -1674,7 +1717,7 @@ difficultyBtn.addEventListener('click', () => {
   }
 });
 modeBtn.addEventListener('click', () => {
-  mode = mode === 'spider' ? 'klondike' : 'spider';
+  mode = mode === 'klondike' ? 'spider' : mode === 'spider' ? 'freecell' : 'klondike';
   daily = null;
   startNewGame();
 });
