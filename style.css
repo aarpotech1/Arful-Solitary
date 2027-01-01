@@ -868,6 +868,62 @@ body {
   box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.35);
 }
 
+.win-chart {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  height: 96px;
+  margin: 16px 0 4px;
+  padding: 0 4px;
+}
+
+.chart-col {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.chart-barwrap {
+  height: 74px;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.chart-bar {
+  width: 72%;
+  max-width: 26px;
+  min-height: 3px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  border-radius: 4px 4px 0 0;
+  overflow: hidden;
+  background: rgba(10, 16, 34, 0.4);
+}
+
+.chart-bar.chart-empty { background: rgba(var(--slot-rgb), 0.14); }
+
+.chart-won {
+  background: rgb(var(--accent-rgb));
+  box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.45);
+}
+
+.chart-lost { background: rgba(var(--slot-rgb), 0.4); }
+
+.chart-label {
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: rgba(190, 210, 255, 0.55);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .badges {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

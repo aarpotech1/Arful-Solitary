@@ -80,6 +80,7 @@ const backupExportBtn = document.getElementById('backup-export');
 const backupImportBtn = document.getElementById('backup-import');
 const backupTextEl = document.getElementById('backup-text');
 const backupStatusEl = document.getElementById('backup-status');
+const winChartEl = document.getElementById('win-chart');
 const sparkleCanvas = document.getElementById('sparkle');
 const soundBtn = document.getElementById('sound');
 const ambientBtn = document.getElementById('ambient');
@@ -1283,7 +1284,69 @@ function showWins() {
   renderStatsTabs();
   updateStatsPanel();
   renderBadges();
+  renderWinChart();
   statsPanel.hidden = false;
+}
+
+// ----------------------------------------------------------- win chart -----
+
+// The last eight weeks of daily deals as columns: full column height is that
+// week's played share of the busiest week, and the lit bottom part is the won
+// share. Built only from the daily result records already stored.
+function renderWinChart() {
+  const results = loadDailyResults();
+  const weeks = [];
+  for (let back = 7; back >= 0; back--) {
+    const start = weekStart(new Date());
+    start.setDate(start.getDate() - back * 7);
+    let played = 0;
+    let won = 0;
+    for (let day = 0; day < 7; day++) {
+      const date = new Date(start);
+      date.setDate(date.getDate() + day);
+      const result = results[dayKey(date)];
+      if (result === 'win') {
+        played += 1;
+        won += 1;
+      } else if (result === 'loss') {
+        played += 1;
+      }
+    }
+    weeks.push({ start, played, won });
+  }
+
+  const busiest = Math.max(1, ...weeks.map(week => week.played));
+  winChartEl.textContent = '';
+  for (const week of weeks) {
+    const col = document.createElement('div');
+    col.className = 'chart-col';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'chart-barwrap';
+    const bar = document.createElement('div');
+    bar.className = 'chart-bar';
+    if (week.played > 0) {
+      bar.style.height = `${Math.max(8, Math.round((week.played / busiest) * 100))}%`;
+      const wonShare = Math.round((week.won / week.played) * 100);
+      const lost = document.createElement('div');
+      lost.className = 'chart-lost';
+      lost.style.height = `${100 - wonShare}%`;
+      const wonFill = document.createElement('div');
+      wonFill.className = 'chart-won';
+      wonFill.style.height = `${wonShare}%`;
+      bar.append(lost, wonFill);
+    } else {
+      bar.classList.add('chart-empty');
+    }
+    wrap.appendChild(bar);
+
+    const label = document.createElement('span');
+    label.className = 'chart-label';
+    label.textContent = `${week.start.getDate()}/${week.start.getMonth() + 1}`;
+
+    col.append(wrap, label);
+    winChartEl.appendChild(col);
+  }
 }
 
 // ------------------------------------------------------------- badges ------
