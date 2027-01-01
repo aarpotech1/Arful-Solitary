@@ -1,0 +1,462 @@
+import {
+  newGame, applyMove, isWon, isRun, isRed, rankOf, suitOf,
+  SUIT_SYMBOLS, RANK_LABELS,
+} from './rules.js';
+
+const board = document.getElementById('board');
+const winOverlay = document.getElementById('win');
+const GAP = 6;
+const CARD_RATIO = 1.45;
+const DRAG_THRESHOLD = 6;
+
+let state = newGame();
+let selected = null; // { pile, index, cardIndex, cards }
+let gesture = null;  // pointer gesture in progress
+let drag = null;     // active drag
+let geo = null;      // measured layout for the current state
+
+const cardEls = new Map(); // card id -> element
+const slotEls = new Map(); // slot key -> element
+
+// ---------------------------------------------------------------- slots ---
+
+function buildSlots() {
+  const keys = ['stock', 'waste'];
+  for (let i = 0; i < 4; i++) keys.push(`foundation-${i}`);
+  for (let i = 0; i < 7; i++) keys.push(`tableau-${i}`);
+  for (const key of keys) {
+    const el = document.createElement('div');
+    el.className = 'slot';
+    el.dataset.slot = key;
+    el.textContent = key === 'stock' ? '\u21ba' : '';
+    if (key.startsWith('foundation-')) {
+      const suit = Number(key.split('-')[1]);
+      el.textContent = SUIT_SYMBOLS[suit];
+      el.style.color = isRed(suit * 13) ? 'rgba(230, 120, 150, 0.38)' : 'rgba(170, 190, 255, 0.32)';
+    }
+    board.appendChild(el);
+    slotEls.set(key, el);
+  }
+}
+
+function pileRect(key) {
+  const { piles } = geo;
+  if (key === 'stock') return piles.stock;
+  if (key === 'waste') return piles.waste;
+  const [kind, index] = key.split('-');
+  return kind === 'foundation'
+    ? piles.foundations[Number(index)]
+    : piles.tableau[Number(index)];
+}
+
+// ---------------------------------------------------------------- cards ---
+
+function makeCardEl(card) {
+  const el = document.createElement('div');
+  el.className = 'card';
+  el.dataset.card = String(card.id);
+  const suit = suitOf(card.id);
+  const rank = RANK_LABELS[rankOf(card.id)];
+  const symbol = SUIT_SYMBOLS[suit];
+  const red = isRed(card.id) ? 'red' : 'black';
+
+  const inner = document.createElement('div');
+  inner.className = 'card-inner';
+  inner.innerHTML = `
+    <div class="card-face ${red}">
+      <span class="corner top">${rank}<i>${symbol}</i></span>
+      <span class="pip">${symbol}</span>
+      <span class="corner bottom">${rank}<i>${symbol}</i></span>
+    </div>
+    <div class="card-back"></div>`;
+  el.appendChild(inner);
+  return el;
+}
+
+function allCards() {
+  return [...state.stock, ...state.waste, ...state.foundations.flat(), ...state.tableau.flat()];
+}
+
+// --------------------------------------------------------------- layout ---
+
+function measure() {
+  const width = board.clientWidth || 320;
+  const height = board.clientHeight || 480;
+
+  const cw = Math.max(24, Math.floor((width - GAP * 8) / 7));
+  const ch = Math.round(cw * CARD_RATIO);
+  const colX = i => GAP + i * (cw + GAP);
+  const topY = GAP;
+  const tableauY = topY + ch + GAP * 2;
+  const available = Math.max(ch * 1.4, height - tableauY - GAP);
+
+  const piles = {
+    stock: { x: colX(0), y: topY },
+    waste: { x: colX(1), y: topY },
+    foundations: [0, 1, 2, 3].map(i => ({ x: colX(3 + i), y: topY })),
+    tableau: [0, 1, 2, 3, 4, 5, 6].map(i => ({ x: colX(i), y: tableauY })),
+  };
+
+  const positions = new Map();
+
+  state.stock.forEach((card, i) => positions.set(card.id, { x: piles.stock.x, y: piles.stock.y, z: 10 + i }));
+  state.waste.forEach((card, i) => positions.set(card.id, { x: piles.waste.x, y: piles.waste.y, z: 10 + i }));
+  state.foundations.forEach((pile, s) => {
+    pile.forEach((card, i) => positions.set(card.id, { x: piles.foundations[s].x, y: piles.foundations[s].y, z: 10 + i }));
+  });
+  state.tableau.forEach((column, ci) => {
+    if (!column.length) return;
+    const offsets = [0];
+    for (let i = 1; i < column.length; i++) {
+      offsets.push(offsets[i - 1] + (column[i].faceUp ? ch * 0.3 : ch * 0.14));
+    }
+    const total = offsets[offsets.length - 1];
+    const scaled = total > 0 && total + ch > available
+      ? Math.max(0.06, (available - ch) / total)
+      : 1;
+    column.forEach((card, i) => {
+      positions.set(card.id, { x: piles.tableau[ci].x, y: tableauY + offsets[i] * scaled, z: 10 + i });
+    });
+  });
+
+  geo = { cw, ch, piles, positions };
+}
+
+// --------------------------------------------------------------- render ---
+
+function isSelectedId(id) {
+  return !!selected && selected.cards.some(card => card.id === id);
+}
+
+function updateSelectionClasses() {
+  for (const [id, el] of cardEls) el.classList.toggle('selected', isSelectedId(id));
+}
+
+function render() {
+  const cards = allCards();
+  const present = new Set(cards.map(card => card.id));
+
+  for (const [id, el] of [...cardEls]) {
+    if (!present.has(id)) {
+      el.remove();
+      cardEls.delete(id);
+    }
+  }
+  for (const card of cards) {
+    if (!cardEls.has(card.id)) {
+      const el = makeCardEl(card);
+      cardEls.set(card.id, el);
+      board.appendChild(el);
+    }
+  }
+
+  measure();
+
+  for (const card of cards) {
+    const el = cardEls.get(card.id);
+    const p = geo.positions.get(card.id);
+    el.style.width = `${geo.cw}px`;
+    el.style.height = `${geo.ch}px`;
+    el.style.transform = `translate3d(${p.x}px, ${p.y}px, 0)`;
+    el.style.zIndex = String(p.z);
+    el.classList.toggle('face-down', !card.faceUp);
+    el.classList.toggle('selected', isSelectedId(card.id));
+  }
+
+  for (const [key, el] of slotEls) {
+    const r = pileRect(key);
+    el.style.width = `${geo.cw}px`;
+    el.style.height = `${geo.ch}px`;
+    el.style.transform = `translate3d(${r.x}px, ${r.y}px, 0)`;
+  }
+
+  winOverlay.hidden = !isWon(state);
+}
+
+// -------------------------------------------------------------- locating ---
+
+function locateCard(id) {
+  for (let i = state.stock.length - 1; i >= 0; i--) {
+    if (state.stock[i].id === id) return { pile: 'stock', index: 0, cardIndex: i };
+  }
+  for (let i = state.waste.length - 1; i >= 0; i--) {
+    if (state.waste[i].id === id) return { pile: 'waste', index: 0, cardIndex: i };
+  }
+  for (let s = 0; s < state.foundations.length; s++) {
+    const pile = state.foundations[s];
+    for (let i = 0; i < pile.length; i++) {
+      if (pile[i].id === id) return { pile: 'foundation', index: s, cardIndex: i };
+    }
+  }
+  for (let c = 0; c < state.tableau.length; c++) {
+    const column = state.tableau[c];
+    for (let i = 0; i < column.length; i++) {
+      if (column[i].id === id) return { pile: 'tableau', index: c, cardIndex: i };
+    }
+  }
+  return null;
+}
+
+// What a card could be dragged/selected as, or null if it is not movable.
+function dragInfoFor(id) {
+  const loc = locateCard(id);
+  if (!loc) return null;
+
+  if (loc.pile === 'stock') return { pile: 'stock', index: 0, cardIndex: loc.cardIndex, cards: [] };
+
+  if (loc.pile === 'waste') {
+    const top = state.waste.length - 1;
+    if (loc.cardIndex !== top) return null;
+    return { pile: 'waste', index: 0, cardIndex: top, cards: [state.waste[top]] };
+  }
+
+  if (loc.pile === 'foundation') {
+    const pile = state.foundations[loc.index];
+    const top = pile.length - 1;
+    if (loc.cardIndex !== top) return null;
+    return { pile: 'foundation', index: loc.index, cardIndex: top, cards: [pile[top]] };
+  }
+
+  const column = state.tableau[loc.index];
+  const run = column.slice(loc.cardIndex);
+  if (!isRun(run)) return null;
+  return { pile: 'tableau', index: loc.index, cardIndex: loc.cardIndex, cards: run };
+}
+
+// Translate dragging/selecting some cards onto a destination pile into a move.
+function moveFor(info, target) {
+  if (!info || !target) return null;
+
+  if (info.pile === 'waste') {
+    if (target.pile === 'foundation') return { type: 'wasteToFoundation' };
+    if (target.pile === 'tableau') return { type: 'wasteToTableau', column: target.index };
+    return null;
+  }
+
+  if (info.pile === 'tableau') {
+    if (target.pile === 'tableau') {
+      if (target.index === info.index) return null;
+      return { type: 'tableauToTableau', from: info.index, to: target.index, cardIndex: info.cardIndex };
+    }
+    if (target.pile === 'foundation') {
+      if (info.cards.length !== 1) return null;
+      return { type: 'tableauToFoundation', column: info.index, cardIndex: info.cardIndex };
+    }
+    return null;
+  }
+
+  if (info.pile === 'foundation') {
+    if (target.pile === 'tableau') return { type: 'foundationToTableau', suit: info.index, column: target.index };
+    return null;
+  }
+
+  return null;
+}
+
+function attemptMove(move) {
+  const next = applyMove(state, move);
+  if (!next) return false;
+  state = next;
+  selected = null;
+  render();
+  return true;
+}
+
+// --------------------------------------------------------------- pointer ---
+
+function targetAt(clientX, clientY) {
+  if (!geo) return null;
+  const rect = board.getBoundingClientRect();
+  const x = clientX - rect.left;
+  const y = clientY - rect.top;
+  const { cw, ch, piles } = geo;
+  const height = board.clientHeight;
+
+  for (let i = 0; i < piles.foundations.length; i++) {
+    const r = piles.foundations[i];
+    if (x >= r.x - GAP && x <= r.x + cw + GAP && y >= r.y - GAP && y <= r.y + ch + GAP) {
+      return { pile: 'foundation', index: i };
+    }
+  }
+  for (let i = 0; i < piles.tableau.length; i++) {
+    const r = piles.tableau[i];
+    if (x >= r.x - GAP / 2 && x <= r.x + cw + GAP / 2 && y >= r.y - GAP && y <= height) {
+      return { pile: 'tableau', index: i };
+    }
+  }
+  return null;
+}
+
+function highlightTarget(target) {
+  for (const el of slotEls.values()) el.classList.remove('drop-ok');
+  if (!target || !drag) return;
+  const move = moveFor(drag.info, target);
+  if (move && applyMove(state, move)) {
+    const key = target.pile === 'foundation' ? `foundation-${target.index}` : `tableau-${target.index}`;
+    slotEls.get(key)?.classList.add('drop-ok');
+  }
+}
+
+function onPointerDown(e) {
+  if (e.button !== undefined && e.button !== 0) return;
+  const cardEl = e.target.closest ? e.target.closest('.card') : null;
+  const slotEl = e.target.closest ? e.target.closest('.slot') : null;
+  if (!cardEl && !slotEl) return;
+
+  const cardId = cardEl ? Number(cardEl.dataset.card) : null;
+  const info = cardId != null ? dragInfoFor(cardId) : null;
+
+  gesture = {
+    pointerId: e.pointerId,
+    x: e.clientX,
+    y: e.clientY,
+    cardId,
+    slotKey: slotEl ? slotEl.dataset.slot : null,
+    loc: cardId != null ? locateCard(cardId) : null,
+    info,
+    dragged: false,
+  };
+
+  if (info && info.pile !== 'stock') e.preventDefault();
+}
+
+function startDrag() {
+  gesture.dragged = true;
+  drag = { info: gesture.info, cardIds: gesture.info.cards.map(card => card.id) };
+  selected = null;
+  updateSelectionClasses();
+  drag.cardIds.forEach((id, i) => {
+    const el = cardEls.get(id);
+    if (!el) return;
+    el.classList.add('dragging');
+    el.style.zIndex = String(2000 + i);
+  });
+}
+
+function moveDrag(e) {
+  const dx = e.clientX - gesture.x;
+  const dy = e.clientY - gesture.y;
+  for (const id of drag.cardIds) {
+    const el = cardEls.get(id);
+    const p = geo.positions.get(id);
+    if (el && p) el.style.transform = `translate3d(${p.x + dx}px, ${p.y + dy}px, 0)`;
+  }
+  highlightTarget(targetAt(e.clientX, e.clientY));
+}
+
+function onPointerMove(e) {
+  if (!gesture || e.pointerId !== gesture.pointerId) return;
+  if (!gesture.dragged) {
+    if (!gesture.info || gesture.info.pile === 'stock') return;
+    if (Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) < DRAG_THRESHOLD) return;
+    startDrag();
+  }
+  if (drag) moveDrag(e);
+}
+
+function endDrag() {
+  if (drag) {
+    for (const id of drag.cardIds) {
+      const el = cardEls.get(id);
+      if (el) el.classList.remove('dragging');
+    }
+  }
+  for (const el of slotEls.values()) el.classList.remove('drop-ok');
+  drag = null;
+}
+
+function handleTap(g) {
+  let target = null;
+
+  if (g.loc) {
+    if (g.loc.pile === 'stock') {
+      attemptMove({ type: 'draw' });
+      return;
+    }
+    target = { pile: g.loc.pile, index: g.loc.index };
+  } else if (g.slotKey) {
+    const [pile, index] = g.slotKey.split('-');
+    if (pile === 'stock') {
+      attemptMove({ type: 'draw' });
+      return;
+    }
+    if (pile === 'waste') return;
+    target = { pile, index: Number(index) };
+  }
+
+  if (!target) {
+    selected = null;
+    render();
+    return;
+  }
+
+  if (selected) {
+    const move = moveFor(selected, target);
+    if (move && attemptMove(move)) return;
+  }
+
+  if (g.cardId != null) {
+    const info = dragInfoFor(g.cardId);
+    if (info && info.pile !== 'stock') {
+      const same = selected
+        && selected.pile === info.pile
+        && selected.index === info.index
+        && selected.cardIndex === info.cardIndex;
+      selected = same ? null : info;
+      render();
+      return;
+    }
+  }
+
+  selected = null;
+  render();
+}
+
+function onPointerUp(e) {
+  if (!gesture || e.pointerId !== gesture.pointerId) return;
+  const g = gesture;
+  gesture = null;
+
+  if (g.dragged) {
+    const info = g.info;
+    const target = targetAt(e.clientX, e.clientY);
+    endDrag();
+    const move = moveFor(info, target);
+    if (move) {
+      const next = applyMove(state, move);
+      if (next) {
+        state = next;
+        selected = null;
+        render();
+        return;
+      }
+    }
+    render(); // illegal or missed drop: snap back to the legal layout
+    return;
+  }
+
+  handleTap(g);
+}
+
+// ------------------------------------------------------------------ boot ---
+
+function startNewGame() {
+  state = newGame();
+  selected = null;
+  gesture = null;
+  drag = null;
+  for (const el of cardEls.values()) el.remove();
+  cardEls.clear();
+  render();
+}
+
+buildSlots();
+board.addEventListener('pointerdown', onPointerDown);
+window.addEventListener('pointermove', onPointerMove);
+window.addEventListener('pointerup', onPointerUp);
+window.addEventListener('pointercancel', onPointerUp);
+window.addEventListener('resize', () => render());
+document.getElementById('new-game').addEventListener('click', startNewGame);
+document.getElementById('win-new').addEventListener('click', startNewGame);
+
+render();

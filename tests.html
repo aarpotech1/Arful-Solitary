@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arful Solitary — rules engine tests</title>
+<style>
+  body { margin: 0; padding: 16px; background: #0b1020; color: #dbe4ff; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  h1 { font-size: 16px; letter-spacing: .06em; }
+  .pass { color: #7dffb2; }
+  .fail { color: #ff8a8a; }
+  #out div { padding: 2px 0; }
+</style>
+</head>
+<body>
+<h1>Arful Solitary — rules engine tests</h1>
+<div id="out">Running…</div>
+<script type="module">
+import { runTests } from './src/rules.test.js';
+
+const out = document.getElementById('out');
+try {
+  const results = runTests();
+  const passed = results.filter(r => r.pass).length;
+  out.innerHTML = results
+    .map(r => `<div class="${r.pass ? 'pass' : 'fail'}">${r.pass ? 'PASS' : 'FAIL'} — ${r.name}${r.detail ? ' — ' + r.detail : ''}</div>`)
+    .join('') + `<p class="${passed === results.length ? 'pass' : 'fail'}">${passed} / ${results.length} passed</p>`;
+} catch (err) {
+  out.innerHTML = `<div class="fail">Test run threw: ${err && err.message}</div>`;
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,184 @@
+// Headless checks for the rules engine: pure state in, pure state out.
+// Open tests.html in the browser (or import runTests) to run them.
+
+import {
+  newGame, applyMove, isWon, createDeck, shuffle, mulberry32,
+  rankOf, isRed, isRun,
+} from './rules.js';
+
+const SPADE = r => r;
+const HEART = r => 13 + r;
+const DIAMOND = r => 26 + r;
+const CLUB = r => 39 + r;
+
+const card = (id, faceUp = true) => ({ id, faceUp });
+
+const makeState = (parts = {}) => ({
+  seed: 0,
+  stock: parts.stock || [],
+  waste: parts.waste || [],
+  foundations: parts.foundations || [[], [], [], []],
+  tableau: parts.tableau || [[], [], [], [], [], [], []],
+});
+
+export function runTests() {
+  const results = [];
+  const check = (name, pass, detail = '') => results.push({ name, pass: !!pass, detail });
+
+  // --- Deck and seeded shuffle -------------------------------------------
+  const deck = createDeck();
+  check('deck has 52 distinct cards', deck.length === 52 && new Set(deck.map(c => c.id)).size === 52);
+  const rankCounts = new Array(13).fill(0);
+  deck.forEach(c => rankCounts[rankOf(c.id)]++);
+  check('deck has four of each rank', rankCounts.every(n => n === 4));
+  check('hearts and diamonds are red, spades and clubs are black',
+    isRed(HEART(0)) && isRed(DIAMOND(5)) && !isRed(SPADE(3)) && !isRed(CLUB(9)));
+
+  const a = shuffle(createDeck(), mulberry32(42)).map(c => c.id);
+  const b = shuffle(createDeck(), mulberry32(42)).map(c => c.id);
+  const c = shuffle(createDeck(), mulberry32(43)).map(c => c.id);
+  check('the same seed shuffles identically', a.join() === b.join());
+  check('a different seed shuffles differently', a.join() !== c.join());
+  check('shuffle keeps every card exactly once', [...a].sort((x, y) => x - y).every((v, i) => v === i));
+
+  // --- Deal --------------------------------------------------------------
+  const game = newGame(1234);
+  check('tableau columns hold 1..7 cards', game.tableau.map(col => col.length).join() === '1,2,3,4,5,6,7');
+  check('stock holds the remaining 24 cards', game.stock.length === 24 && game.waste.length === 0);
+  check('only the bottom card of each column starts face up',
+    game.tableau.every(col => col.every((c, i) => c.faceUp === (i === col.length - 1))));
+  check('stock cards start face down and foundations start empty',
+    game.stock.every(c => !c.faceUp) && game.foundations.every(f => f.length === 0));
+  const dealtIds = [...game.stock, ...game.waste, ...game.foundations.flat(), ...game.tableau.flat()]
+    .map(c => c.id).sort((x, y) => x - y);
+  check('the deal uses all 52 cards once', dealtIds.length === 52 && dealtIds.every((v, i) => v === i));
+  check('newGame is deterministic for a seed', JSON.stringify(game) === JSON.stringify(newGame(1234)));
+  check('another seed deals a different board', JSON.stringify(newGame(1235).tableau) !== JSON.stringify(game.tableau));
+
+  // --- Stock and waste ---------------------------------------------------
+  let s = newGame(1234);
+  for (let i = 0; i < 24; i++) s = applyMove(s, { type: 'draw' });
+  check('drawing 24 cards empties the stock and fills the waste', s.stock.length === 0 && s.waste.length === 24);
+  check('drawn cards are face up in the waste', s.waste.every(card => card.faceUp));
+  const recycled = applyMove(s, { type: 'draw' });
+  check('drawing an empty stock recycles the waste', recycled && recycled.stock.length === 24 && recycled.waste.length === 0);
+  check('recycled stock cards go back face down', recycled.stock.every(card => !card.faceUp));
+  const once = applyMove(newGame(1234), { type: 'draw' });
+  check('a single draw moves one card to the waste', once.stock.length === 23 && once.waste.length === 1 && once.waste[0].faceUp === true);
+  check('drawing with no stock and no waste is illegal', applyMove(makeState(), { type: 'draw' }) === null);
+
+  // --- Tableau stacking --------------------------------------------------
+  let st = makeState({ tableau: [[card(SPADE(8))], [card(HEART(7))], [], [], [], [], []] });
+  let moved = applyMove(st, { type: 'tableauToTableau', from: 1, to: 0, cardIndex: 0 });
+  check('a red 7 moves onto a black 8',
+    moved && moved.tableau[0].length === 2 && moved.tableau[0][1].id === HEART(7) && moved.tableau[1].length === 0);
+  check('a move never mutates the state it was given', st.tableau[0].length === 1 && st.tableau[1].length === 1);
+
+  st = makeState({ tableau: [[card(SPADE(8))], [card(DIAMOND(7))], [], [], [], [], []] });
+  check('a red 7 cannot land on a red 8',
+    applyMove(st, { type: 'tableauToTableau', from: 1, to: 0, cardIndex: 0 }) === null);
+
+  st = makeState({ tableau: [[card(SPADE(8))], [card(HEART(6))], [], [], [], [], []] });
+  check('a 6 cannot land on an 8',
+    applyMove(st, { type: 'tableauToTableau', from: 1, to: 0, cardIndex: 0 }) === null);
+
+  st = makeState({ tableau: [[card(SPADE(12))], [], [], [], [], [], []] });
+  const kingToEmpty = applyMove(st, { type: 'tableauToTableau', from: 0, to: 1, cardIndex: 0 });
+  check('a King can start an empty column', kingToEmpty && kingToEmpty.tableau[1][0].id === SPADE(12));
+
+  st = makeState({ tableau: [[card(HEART(11))], [], [], [], [], [], []] });
+  check('a Queen cannot start an empty column',
+    applyMove(st, { type: 'tableauToTableau', from: 0, to: 1, cardIndex: 0 }) === null);
+
+  check('moving a column onto itself is illegal',
+    applyMove(makeState({ tableau: [[card(HEART(7))], [], [], [], [], [], []] }),
+      { type: 'tableauToTableau', from: 0, to: 0, cardIndex: 0 }) === null);
+
+  // --- Runs and flipping -------------------------------------------------
+  st = makeState({
+    tableau: [
+      [card(SPADE(6), false), card(HEART(8)), card(CLUB(7))],
+      [card(SPADE(9))], [], [], [], [], [],
+    ],
+  });
+  check('a face-up alternating descending run is valid, and a hidden card breaks a run',
+    isRun(st.tableau[0].slice(1)) && !isRun(st.tableau[0]));
+  moved = applyMove(st, { type: 'tableauToTableau', from: 0, to: 1, cardIndex: 1 });
+  check('a whole run moves onto the next higher card of the other colour',
+    moved && moved.tableau[1].length === 3 && moved.tableau[1][1].id === HEART(8) && moved.tableau[1][2].id === CLUB(7));
+  check('the card exposed by moving a run flips face up',
+    moved && moved.tableau[0].length === 1 && moved.tableau[0][0].faceUp === true);
+
+  st = makeState({
+    tableau: [[card(SPADE(8), false), card(CLUB(7))], [card(DIAMOND(9))], [], [], [], [], []],
+  });
+  check('a run containing a face-down card cannot move',
+    applyMove(st, { type: 'tableauToTableau', from: 0, to: 1, cardIndex: 0 }) === null);
+
+  // --- Foundations -------------------------------------------------------
+  st = makeState({ waste: [card(SPADE(0))] });
+  moved = applyMove(st, { type: 'wasteToFoundation' });
+  check('an Ace moves from the waste to its foundation',
+    moved && moved.foundations[0].length === 1 && moved.waste.length === 0);
+
+  st = makeState({ waste: [card(HEART(1))] });
+  check('a 2 cannot start an empty foundation', applyMove(st, { type: 'wasteToFoundation' }) === null);
+
+  st = makeState({ waste: [card(HEART(1))], foundations: [[card(SPADE(0))], [], [], []] });
+  moved = applyMove(st, { type: 'wasteToFoundation' });
+  check('a 2 follows its suit\'s Ace',
+    moved && moved.foundations[1].length === 1 && moved.foundations[1][0].id === HEART(1));
+
+  st = makeState({ waste: [card(SPADE(2))], foundations: [[card(SPADE(0))], [], [], []] });
+  check('a 3 cannot jump straight onto an Ace', applyMove(st, { type: 'wasteToFoundation' }) === null);
+
+  st = makeState({
+    foundations: [[card(SPADE(0))], [], [], []],
+    tableau: [[card(SPADE(1))], [], [], [], [], [], []],
+  });
+  moved = applyMove(st, { type: 'tableauToFoundation', column: 0, cardIndex: 0 });
+  check('the top tableau card can move to a foundation', moved && moved.foundations[0].length === 2);
+
+  st = makeState({
+    foundations: [[card(SPADE(0))], [], [], []],
+    tableau: [[card(SPADE(1)), card(SPADE(2))], [], [], [], [], [], []],
+  });
+  check('only the top tableau card can move to a foundation',
+    applyMove(st, { type: 'tableauToFoundation', column: 0, cardIndex: 0 }) === null);
+
+  st = makeState({
+    foundations: [[card(SPADE(0)), card(SPADE(1))], [], [], []],
+    tableau: [[card(HEART(3))], [], [], [], [], [], []],
+  });
+  moved = applyMove(st, { type: 'foundationToTableau', suit: 0, column: 0 });
+  check('a foundation card can move back to the tableau',
+    moved && moved.foundations[0].length === 1 && moved.tableau[0].length === 2 && moved.tableau[0][1].id === SPADE(1));
+
+  st = makeState({
+    foundations: [[card(SPADE(0)), card(SPADE(1))], [], [], []],
+    tableau: [[card(CLUB(3))], [], [], [], [], [], []],
+  });
+  check('a foundation card still needs a legal tableau landing',
+    applyMove(st, { type: 'foundationToTableau', suit: 0, column: 0 }) === null);
+
+  // --- Winning -----------------------------------------------------------
+  const nearWin = makeState({
+    foundations: [
+      Array.from({ length: 12 }, (_, r) => card(SPADE(r))),
+      Array.from({ length: 13 }, (_, r) => card(HEART(r))),
+      Array.from({ length: 13 }, (_, r) => card(DIAMOND(r))),
+      Array.from({ length: 13 }, (_, r) => card(CLUB(r))),
+    ],
+    tableau: [[card(SPADE(12))], [], [], [], [], [], []],
+  });
+  check('cards still in the tableau means not won yet', isWon(nearWin) === false);
+  const won = applyMove(nearWin, { type: 'tableauToFoundation', column: 0, cardIndex: 0 });
+  check('moving the last card to the foundations wins the game', won && isWon(won) === true);
+  const complete = makeState({
+    foundations: [0, 1, 2, 3].map(suit => Array.from({ length: 13 }, (_, r) => card(suit * 13 + r))),
+  });
+  check('four full foundations are a win', isWon(complete) === true);
+  check('an unknown move type is rejected', applyMove(game, { type: 'nope' }) === null);
+
+  return results;
+}
