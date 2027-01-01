@@ -1,12 +1,15 @@
 import {
   newGame, applyMove, isWon, isRun, isRed, rankOf, suitOf,
-  scoreDelta, SCORE, SUIT_SYMBOLS, RANK_LABELS,
+  scoreDelta, SCORE, findHint, findAutoMove,
+  SUIT_SYMBOLS, RANK_LABELS,
 } from './rules.js';
 
 const board = document.getElementById('board');
 const winOverlay = document.getElementById('win');
 const undoBtn = document.getElementById('undo');
 const redoBtn = document.getElementById('redo');
+const hintBtn = document.getElementById('hint');
+const autoBtn = document.getElementById('auto');
 const movesEl = document.getElementById('moves');
 const scoreEl = document.getElementById('score');
 const timeEl = document.getElementById('time');
@@ -31,6 +34,10 @@ let gesture = null;  // pointer gesture in progress
 let drag = null;     // active drag
 let geo = null;      // measured layout for the current state
 let winRecorded = false;
+let hint = null;     // { move, cardIds, target } currently highlighted
+let autoTimer = null;
+let autoDraws = 0;
+let hintLabelTimer = null;
 
 const timer = { elapsed: 0, startedAt: 0, running: false, id: null };
 
@@ -175,6 +182,8 @@ function render() {
 
   measure();
 
+  const hintIds = hint ? new Set(hint.cardIds) : null;
+
   for (const card of cards) {
     const el = cardEls.get(card.id);
     const p = geo.positions.get(card.id);
@@ -184,20 +193,33 @@ function render() {
     el.style.zIndex = String(p.z);
     el.classList.toggle('face-down', !card.faceUp);
     el.classList.toggle('selected', isSelectedId(card.id));
+    el.classList.toggle('hint', !!hintIds && hintIds.has(card.id));
   }
 
+  const hintSlot = hint && hint.target ? slotKeyFor(hint.target) : null;
   for (const [key, el] of slotEls) {
     const r = pileRect(key);
     el.style.width = `${geo.cw}px`;
     el.style.height = `${geo.ch}px`;
     el.style.transform = `translate3d(${r.x}px, ${r.y}px, 0)`;
+    el.classList.toggle('hint-target', hintSlot === key);
   }
 
+  const autoRunning = !!autoTimer;
   winOverlay.hidden = !isWon(state);
-  undoBtn.disabled = cursor === 0;
-  redoBtn.disabled = cursor >= history.length - 1;
+  undoBtn.disabled = autoRunning || cursor === 0;
+  redoBtn.disabled = autoRunning || cursor >= history.length - 1;
+  hintBtn.disabled = autoRunning;
+  autoBtn.hidden = !autoCompleteAvailable();
+  autoBtn.disabled = autoRunning;
   movesEl.textContent = String(cursor);
   updateStats();
+}
+
+function slotKeyFor(target) {
+  if (target.pile === 'foundation') return `foundation-${target.index}`;
+  if (target.pile === 'tableau') return `tableau-${target.index}`;
+  return target.pile;
 }
 
 // -------------------------------------------------------------- locating ---
@@ -372,6 +394,73 @@ function checkWin() {
   winBestEl.textContent = describeBest(entry);
 }
 
+// ----------------------------------------------------------- hint / auto ---
+
+function autoCompleteAvailable() {
+  if (isWon(state)) return false;
+  return state.tableau.every(column => column.every(card => card.faceUp));
+}
+
+function showHint() {
+  if (autoTimer) return;
+  selected = null;
+  hint = findHint(state);
+  render();
+  if (!hint && hintLabelTimer == null) {
+    hintBtn.textContent = 'No moves';
+    hintLabelTimer = setTimeout(() => {
+      hintLabelTimer = null;
+      hintBtn.textContent = 'Hint';
+    }, 1400);
+  }
+}
+
+function stopAuto() {
+  if (autoTimer) clearInterval(autoTimer);
+  autoTimer = null;
+}
+
+function autoStep() {
+  if (!autoTimer) return;
+  const move = findAutoMove(state);
+  if (!move) {
+    stopAuto();
+    render();
+    return;
+  }
+  if (move.type === 'draw') {
+    autoDraws++;
+    if (autoDraws > 200) { // safety net: never spin the stock forever
+      stopAuto();
+      render();
+      return;
+    }
+  } else {
+    autoDraws = 0;
+  }
+  const next = applyMove(state, move);
+  if (!next) {
+    stopAuto();
+    render();
+    return;
+  }
+  commit(next, scoreDelta(state, next, move));
+  if (isWon(next) || !findAutoMove(next)) {
+    stopAuto();
+    render();
+  }
+}
+
+function startAutoComplete() {
+  if (autoTimer || !autoCompleteAvailable()) return;
+  selected = null;
+  hint = null;
+  autoDraws = 0;
+  autoTimer = setInterval(autoStep, 140);
+  autoStep();
+  render();
+}
+
 // --------------------------------------------------------------- history ---
 
 function commit(next, delta = 0) {
@@ -381,6 +470,7 @@ function commit(next, delta = 0) {
   cursor = history.length - 1;
   state = next;
   selected = null;
+  hint = null;
   startTimer();
   checkWin();
   render();
@@ -406,6 +496,7 @@ function stepHistory(delta) {
   }
   selected = null;
   gesture = null;
+  hint = null;
   if (isWon(state)) checkWin();
   render();
 }
@@ -447,6 +538,7 @@ function highlightTarget(target) {
 
 function onPointerDown(e) {
   if (e.button !== undefined && e.button !== 0) return;
+  if (autoTimer) return;
   const cardEl = e.target.closest ? e.target.closest('.card') : null;
   const slotEl = e.target.closest ? e.target.closest('.slot') : null;
   if (!cardEl && !slotEl) return;
@@ -464,6 +556,11 @@ function onPointerDown(e) {
     info,
     dragged: false,
   };
+
+  if (hint) {
+    hint = null;
+    render();
+  }
 
   if (info && info.pile !== 'stock') e.preventDefault();
 }
@@ -587,6 +684,7 @@ function onPointerUp(e) {
 // ------------------------------------------------------------------ boot ---
 
 function startNewGame(nextDrawCount = drawCount) {
+  stopAuto();
   drawCount = nextDrawCount === 3 ? 3 : 1;
   state = newGame(undefined, drawCount);
   baseScore = 0;
@@ -596,6 +694,7 @@ function startNewGame(nextDrawCount = drawCount) {
   selected = null;
   gesture = null;
   drag = null;
+  hint = null;
   resetTimer();
   for (const el of cardEls.values()) el.remove();
   cardEls.clear();
@@ -613,5 +712,7 @@ document.getElementById('win-new').addEventListener('click', () => startNewGame(
 difficultyBtn.addEventListener('click', () => startNewGame(drawCount === 3 ? 1 : 3));
 undoBtn.addEventListener('click', () => stepHistory(-1));
 redoBtn.addEventListener('click', () => stepHistory(1));
+hintBtn.addEventListener('click', showHint);
+autoBtn.addEventListener('click', startAutoComplete);
 
 render();

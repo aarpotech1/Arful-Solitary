@@ -252,3 +252,90 @@ export function scoreDelta(before, after, move) {
 
   return points;
 }
+
+// The most useful legal move on the board, or null if the game is stuck.
+// Higher scores are better moves: sending cards to a foundation that uncovers
+// a hidden card beats one that does not, and so on down to drawing.
+export function findHint(state) {
+  if (!state || isWon(state)) return null;
+  let best = null;
+  const consider = (score, move, cardIds, target) => {
+    if (!best || score > best.score) best = { score, move, cardIds, target };
+  };
+
+  const wasteTop = topCard(state.waste);
+  if (wasteTop && canPlaceOnFoundation(state, wasteTop.id)) {
+    consider(95, { type: 'wasteToFoundation' }, [wasteTop.id],
+      { pile: 'foundation', index: suitOf(wasteTop.id) });
+  }
+
+  state.tableau.forEach((column, col) => {
+    const top = topCard(column);
+    if (top && top.faceUp && canPlaceOnFoundation(state, top.id)) {
+      const uncovers = column.length > 1 && !column[column.length - 2].faceUp;
+      consider(uncovers ? 115 : 100,
+        { type: 'tableauToFoundation', column: col, cardIndex: column.length - 1 },
+        [top.id], { pile: 'foundation', index: suitOf(top.id) });
+    }
+  });
+
+  if (wasteTop) {
+    state.tableau.forEach((column, col) => {
+      if (canStackOnTableau(state, wasteTop.id, col)) {
+        consider(column.length ? 80 : 55, { type: 'wasteToTableau', column: col },
+          [wasteTop.id], { pile: 'tableau', index: col });
+      }
+    });
+  }
+
+  state.tableau.forEach((column, from) => {
+    for (let i = 0; i < column.length; i++) {
+      if (!column[i].faceUp) continue;
+      const run = column.slice(i);
+      if (!isRun(run)) continue;
+      const uncovers = i > 0 && !column[i - 1].faceUp;
+      state.tableau.forEach((target, to) => {
+        if (to === from) return;
+        if (!canStackOnTableau(state, column[i].id, to)) return;
+        const empty = target.length === 0;
+        if (empty && i === 0) return; // shifting a whole column into an empty spot helps nothing
+        let score = empty ? 45 : 60;
+        if (uncovers) score += 30;
+        if (run.length > 1) score += 4;
+        consider(score, { type: 'tableauToTableau', from, to, cardIndex: i },
+          run.map(card => card.id), { pile: 'tableau', index: to });
+      });
+    }
+  });
+
+  if (state.stock.length > 0 || state.waste.length > 0) {
+    const target = state.stock.length > 0
+      ? { pile: 'stock', index: 0 }
+      : { pile: 'waste', index: 0 };
+    consider(10, { type: 'draw' }, [], target);
+  }
+
+  return best;
+}
+
+// The next card that can go to a foundation, else a draw; null when nothing
+// is left to do. Used by auto-complete once no tableau card is face down.
+export function findAutoMove(state) {
+  if (!state || isWon(state)) return null;
+
+  const wasteTop = topCard(state.waste);
+  if (wasteTop && canPlaceOnFoundation(state, wasteTop.id)) {
+    return { type: 'wasteToFoundation' };
+  }
+
+  for (let col = 0; col < state.tableau.length; col++) {
+    const column = state.tableau[col];
+    const top = topCard(column);
+    if (top && top.faceUp && canPlaceOnFoundation(state, top.id)) {
+      return { type: 'tableauToFoundation', column: col, cardIndex: column.length - 1 };
+    }
+  }
+
+  if (state.stock.length > 0 || state.waste.length > 0) return { type: 'draw' };
+  return null;
+}

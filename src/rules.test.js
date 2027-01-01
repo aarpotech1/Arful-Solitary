@@ -3,7 +3,7 @@
 
 import {
   newGame, applyMove, isWon, createDeck, shuffle, mulberry32,
-  rankOf, isRed, isRun, scoreDelta,
+  rankOf, isRed, isRun, scoreDelta, findHint, findAutoMove,
 } from './rules.js';
 
 const SPADE = r => r;
@@ -243,6 +243,42 @@ export function runTests() {
     scoreDelta(scRedeal3, applyMove(scRedeal3, scDrawMove), scDrawMove) === -20);
   check('a plain draw scores nothing',
     scoreDelta(game, applyMove(game, scDrawMove), scDrawMove) === 0);
+
+  // --- Hints -------------------------------------------------------------
+  const hintAce = makeState({ waste: [card(HEART(0))], stock: [card(CLUB(5), false)] });
+  const h = findHint(hintAce);
+  check('a hint sends the waste Ace to its foundation',
+    h && h.move.type === 'wasteToFoundation' && h.target.pile === 'foundation' && h.target.index === 1);
+  check('a hint names the card to move', h && h.cardIds.length === 1 && h.cardIds[0] === HEART(0));
+
+  const hintRun = makeState({
+    tableau: [
+      [card(SPADE(6), false), card(HEART(8)), card(CLUB(7))],
+      [card(SPADE(9))], [], [], [], [], [],
+    ],
+    stock: [card(CLUB(5), false)],
+  });
+  const hr = findHint(hintRun);
+  check('a hint prefers the move that uncovers a face-down card',
+    hr && hr.move.type === 'tableauToTableau' && hr.move.from === 0 && hr.move.cardIndex === 1 && hr.target.index === 1 && hr.cardIds.length === 2);
+
+  const hintDraw = findHint(makeState({ stock: [card(CLUB(5), false)] }));
+  check('a hint falls back to drawing when nothing else moves',
+    hintDraw && hintDraw.move.type === 'draw' && hintDraw.target.pile === 'stock');
+  check('no hint once the game is won',
+    findHint(makeState({ foundations: [0, 1, 2, 3].map(suit => Array.from({ length: 13 }, (_, r) => card(suit * 13 + r))) })) === null);
+  check('no hint when the board is stuck',
+    findHint(makeState({ tableau: [[card(HEART(7)), card(SPADE(8))]] })) === null);
+
+  // --- Auto-complete -----------------------------------------------------
+  const autoFirst = makeState({ waste: [card(HEART(0))], stock: [card(CLUB(5), false)], tableau: [[card(SPADE(12))]] });
+  check('auto-complete plays a foundation move first', findAutoMove(autoFirst).type === 'wasteToFoundation');
+  check('auto-complete takes a tableau card to its foundation',
+    findAutoMove(makeState({ foundations: [[card(SPADE(0))], [], [], []], tableau: [[card(SPADE(1))]] })).type === 'tableauToFoundation');
+  check('auto-complete draws when no card can reach a foundation',
+    findAutoMove(makeState({ stock: [card(CLUB(5), false)], tableau: [[card(SPADE(12))]] })).type === 'draw');
+  check('auto-complete reports nothing left on a finished board',
+    findAutoMove(makeState({ foundations: [0, 1, 2, 3].map(suit => Array.from({ length: 13 }, (_, r) => card(suit * 13 + r))) })) === null);
 
   return results;
 }

@@ -59,12 +59,12 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  padding: 0 14px 8px;
+  gap: 8px;
+  padding: 0 12px 8px;
 }
 
 .moves {
-  min-width: 92px;
+  min-width: 58px;
   text-align: center;
   color: #a9b6e0;
   font-size: 13px;
@@ -122,6 +122,23 @@ body {
   font-size: 24px;
   touch-action: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn[hidden] { display: none; }
+
+.card.hint .card-face {
+  border-color: #ffd76a;
+  box-shadow: 0 0 0 2px #ffd76a, 0 0 18px rgba(255, 215, 106, 0.7);
+}
+
+.card.hint .card-back {
+  border-color: #ffd76a;
+  box-shadow: 0 0 0 2px #ffd76a, 0 0 18px rgba(255, 215, 106, 0.7);
+}
+
+.slot.hint-target {
+  border-color: #ffd76a;
+  box-shadow: 0 0 14px rgba(255, 215, 106, 0.55), inset 0 0 12px rgba(255, 215, 106, 0.2);
 }
 
 .slot.drop-ok {
