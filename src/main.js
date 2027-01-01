@@ -48,6 +48,7 @@ const winDealEl = document.getElementById('win-deal');
 const winScoreEl = document.getElementById('win-score');
 const winTimeEl = document.getElementById('win-time');
 const winBestEl = document.getElementById('win-best');
+const shareBtn = document.getElementById('win-share');
 const sparkleCanvas = document.getElementById('sparkle');
 const soundBtn = document.getElementById('sound');
 const themeBtn = document.getElementById('theme-btn');
@@ -92,6 +93,7 @@ let autoDraws = 0;
 let autoSteps = 0;
 let celebrated = false;
 let hintLabelTimer = null;
+let lastWin = null; // details of the game just won, for the share card
 
 const timer = { elapsed: 0, startedAt: 0, running: false, id: null };
 
@@ -810,7 +812,52 @@ function checkWin() {
   winTimeEl.textContent = formatTime(time);
   winBestEl.textContent = describeBest(entry);
   winDealEl.textContent = String(state.seed);
+  lastWin = {
+    game: mode === 'spider' ? 'Spider' : 'Klondike',
+    difficulty: mode === 'spider'
+      ? (state.suits > 1 ? `${state.suits} suits` : '1 suit')
+      : (state.drawCount === 3 ? 'Draw 3' : 'Draw 1'),
+    deal: state.seed,
+    moves: cursor,
+    time,
+    score: finalScore,
+    daily: daily ? new Date(daily) : null,
+  };
   playWin();
+}
+
+// The win card as a short shareable message: the game, its difficulty, the
+// deal number, moves, time and score, with a link to the app. Opens the
+// system share sheet, or copies the text where there is no share sheet.
+const APP_LINK = 'https://arful-solitary-v56v--preview.freemilk.app';
+
+async function shareWin() {
+  if (!lastWin) return;
+  const lines = [
+    `Arful Solitary \u2014 ${lastWin.game} (${lastWin.difficulty}) cleared!`,
+    `Deal #${lastWin.deal} \u00b7 ${lastWin.moves} moves \u00b7 ${formatTime(lastWin.time)} \u00b7 ${lastWin.score} points`,
+  ];
+  if (lastWin.daily) lines.push(`Daily deal ${formatDailyLabel(lastWin.daily)}`);
+  lines.push(APP_LINK);
+  const text = lines.join('\n');
+
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'Arful Solitary', text });
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return; // the sheet was closed
+      // no sheet after all: fall through to the clipboard
+    }
+  }
+
+  try {
+    await navigator.clipboard.writeText(text);
+    shareBtn.textContent = 'Copied!';
+  } catch (err) {
+    shareBtn.textContent = 'Share failed';
+  }
+  setTimeout(() => { shareBtn.textContent = 'Share'; }, 1400);
 }
 
 function tableauFaceUpCount(s) {
@@ -1282,6 +1329,7 @@ window.addEventListener('pointercancel', onPointerUp);
 window.addEventListener('resize', () => render());
 document.getElementById('new-game').addEventListener('click', () => startNewGame());
 document.getElementById('win-new').addEventListener('click', () => startNewGame());
+shareBtn.addEventListener('click', shareWin);
 difficultyBtn.addEventListener('click', () => {
   if (mode === 'spider') {
     startNewGame({ suits: spiderSuits === 1 ? 2 : spiderSuits === 2 ? 4 : 1 });

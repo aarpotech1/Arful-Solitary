@@ -531,6 +531,13 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.win-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 4px;
+}
+
 .stats-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
