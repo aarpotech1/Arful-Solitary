@@ -7,6 +7,9 @@ import {
   playSlide, playThud, playChime, playBuzz, playWin,
   soundEnabled, setSoundEnabled, unlockAudio,
 } from './audio.js';
+import {
+  ambientEnabled, setAmbientEnabled, unlockAmbient,
+} from './ambient.js';
 import { celebrate } from './sparkle.js';
 import { createCardEl } from './cards.js';
 import * as spiderRules from './spider-rules.js';
@@ -61,6 +64,7 @@ const tutorialSkip = document.getElementById('tutorial-skip');
 const statsTutorialBtn = document.getElementById('stats-tutorial');
 const sparkleCanvas = document.getElementById('sparkle');
 const soundBtn = document.getElementById('sound');
+const ambientBtn = document.getElementById('ambient');
 const themeBtn = document.getElementById('theme-btn');
 const themePanel = document.getElementById('theme-panel');
 const themeClose = document.getElementById('theme-close');
@@ -341,6 +345,13 @@ function updateSoundButton() {
   soundBtn.textContent = on ? 'Sound' : 'Muted';
   soundBtn.classList.toggle('is-off', !on);
   soundBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+
+function updateAmbientButton() {
+  const on = ambientEnabled();
+  ambientBtn.textContent = on ? 'Music' : 'Music off';
+  ambientBtn.classList.toggle('is-off', !on);
+  ambientBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
 }
 
 function slotKeyFor(target) {
@@ -1640,6 +1651,10 @@ soundBtn.addEventListener('click', () => {
   setSoundEnabled(!soundEnabled());
   updateSoundButton();
 });
+ambientBtn.addEventListener('click', () => {
+  setAmbientEnabled(!ambientEnabled());
+  updateAmbientButton();
+});
 board.addEventListener('pointerdown', onPointerDown);
 window.addEventListener('pointermove', onPointerMove);
 window.addEventListener('pointerup', onPointerUp);
@@ -1695,4 +1710,5 @@ autoBtn.addEventListener('click', startAutoComplete);
 // without recording anything; otherwise keep the fresh deal above.
 restoreGame();
 render();
+updateAmbientButton();
 if (!tutorialSeen()) openTutorial();
