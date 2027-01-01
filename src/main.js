@@ -57,6 +57,11 @@ const winScoreEl = document.getElementById('win-score');
 const winTimeEl = document.getElementById('win-time');
 const winBestEl = document.getElementById('win-best');
 const shareBtn = document.getElementById('win-share');
+const winReplayBtn = document.getElementById('win-replay');
+const replayBar = document.getElementById('replay-bar');
+const replayCountEl = document.getElementById('replay-count');
+const replayNextBtn = document.getElementById('replay-next');
+const replaySkipBtn = document.getElementById('replay-skip');
 const tutorialEl = document.getElementById('tutorial');
 const tutorialSpot = document.getElementById('tutorial-spot');
 const tutorialBadge = document.getElementById('tutorial-badge');
@@ -116,6 +121,7 @@ let hintLabelTimer = null;
 let lastWin = null; // details of the game just won, for the share card
 let lastTap = null; // { id, at } of the last card tap, for double-tap moves
 let animate = false; // true only while rendering a move, undo or redo
+let replaying = false; // stepping through a finished game's history
 let statsTab = 'all'; // which game the statistics panel is showing
 
 // One record per game type, plus the All tab that sums them.
@@ -346,12 +352,13 @@ function updateHud() {
   spiderBoardEl.hidden = mode !== 'spider';
   freecellBoardEl.hidden = mode !== 'freecell';
 
-  undoBtn.disabled = autoRunning || cursor === 0;
-  redoBtn.disabled = autoRunning || cursor >= history.length - 1;
+  const locked = autoRunning || replaying;
+  undoBtn.disabled = locked || cursor === 0;
+  redoBtn.disabled = locked || cursor >= history.length - 1;
   hintBtn.hidden = false;
-  hintBtn.disabled = autoRunning;
+  hintBtn.disabled = locked;
   autoBtn.hidden = !autoCompleteAvailable();
-  autoBtn.disabled = autoRunning;
+  autoBtn.disabled = locked;
   dailyBtn.hidden = mode === 'spider';
   dealBtn.hidden = mode === 'spider';
   difficultyBtn.hidden = mode === 'freecell';
@@ -1258,7 +1265,7 @@ function autoCompleteAvailable() {
 }
 
 function showHint() {
-  if (autoTimer) return;
+  if (autoTimer || replaying) return;
   selected = null;
   if (spiderBoard) spiderBoard.clearSelection();
   hint = activeRules().findHint(state);
@@ -1316,7 +1323,7 @@ function autoStep() {
 }
 
 function startAutoComplete() {
-  if (autoTimer || !autoCompleteAvailable()) return;
+  if (autoTimer || replaying || !autoCompleteAvailable()) return;
   selected = null;
   hint = null;
   autoDraws = 0;
@@ -1368,13 +1375,14 @@ function stepHistory(delta) {
   selected = null;
   gesture = null;
   hint = null;
+  lastTap = null;
   if (spiderBoard) spiderBoard.clearSelection();
   if (freecellBoard) freecellBoard.clearSelection();
   if (activeRules().isWon(state)) checkWin();
   animate = true;
   render();
   animate = false;
-  saveGame();
+  if (!replaying) saveGame();
 }
 
 // --------------------------------------------------------------- pointer ---
@@ -1430,7 +1438,7 @@ function highlightTarget(target) {
 
 function onPointerDown(e) {
   if (e.button !== undefined && e.button !== 0) return;
-  if (autoTimer) return;
+  if (autoTimer || replaying) return;
   const cardEl = e.target.closest ? e.target.closest('.card') : null;
   const slotEl = e.target.closest ? e.target.closest('.slot') : null;
   if (!cardEl && !slotEl) return;
@@ -1520,6 +1528,64 @@ function tryAutoMove(cardId) {
     }
   }
   return !!move && attemptMove(move);
+}
+
+// ------------------------------------------------------------ win replay ---
+
+// Step back through the game just won: rewind to the deal, then one saved
+// history state per press of Next, with the usual glide. Nothing is recorded
+// again (the win is already tallied) and nothing new is stored; the replay
+// simply walks the existing history.
+function startReplay() {
+  if (replaying || history.length < 2) return;
+  stopAuto();
+  replaying = true;
+  cursor = 0;
+  state = history[0].state;
+  baseScore = history[0].score;
+  selected = null;
+  gesture = null;
+  drag = null;
+  hint = null;
+  lastTap = null;
+  if (spiderBoard) spiderBoard.clearSelection();
+  if (freecellBoard) freecellBoard.clearSelection();
+  replayBar.hidden = false;
+  updateReplayBar();
+  render();
+}
+
+function replayNext() {
+  if (!replaying) return;
+  if (cursor >= history.length - 1) {
+    endReplay();
+    return;
+  }
+  stepHistory(1);
+  updateReplayBar();
+  if (cursor >= history.length - 1) endReplay(); // the win comes back up
+}
+
+function replaySkip() {
+  if (!replaying) return;
+  cursor = history.length - 1;
+  state = history[cursor].state;
+  baseScore = history[cursor].score;
+  selected = null;
+  hint = null;
+  if (spiderBoard) spiderBoard.clearSelection();
+  if (freecellBoard) freecellBoard.clearSelection();
+  endReplay();
+  render();
+}
+
+function endReplay() {
+  replaying = false;
+  replayBar.hidden = true;
+}
+
+function updateReplayBar() {
+  replayCountEl.textContent = `${cursor} / ${history.length - 1}`;
 }
 
 function handleTap(g) {
@@ -1665,6 +1731,7 @@ function setTheme(next) {
 
 function startNewGame(options = {}) {
   stopAuto();
+  endReplay();
   clearSave();
   // Leaving an unfinished game that had moves counts as a loss.
   if (!winRecorded && cursor > 0) {
@@ -1713,7 +1780,7 @@ buildThemePicker();
 themeBtn.addEventListener('click', () => { themePanel.hidden = false; });
 themeClose.addEventListener('click', () => { themePanel.hidden = true; });
 spiderBoard = createSpiderBoard(spiderBoardEl, {
-  getState: () => (mode === 'spider' ? state : null),
+  getState: () => (mode === 'spider' && !replaying ? state : null),
   onMove: (move) => attemptMove(move),
   onIllegalDrop: () => { playBuzz(); hapticIllegal(); },
   refresh: () => render(),
@@ -1722,7 +1789,7 @@ spiderBoard = createSpiderBoard(spiderBoardEl, {
   isAnimating: () => animate,
 });
 freecellBoard = createFreeCellBoard(freecellBoardEl, {
-  getState: () => (mode === 'freecell' ? state : null),
+  getState: () => (mode === 'freecell' && !replaying ? state : null),
   onMove: (move) => attemptMove(move),
   onIllegalDrop: () => { playBuzz(); hapticIllegal(); },
   refresh: () => render(),
@@ -1750,6 +1817,9 @@ window.addEventListener('resize', () => {
 document.getElementById('new-game').addEventListener('click', () => startNewGame());
 document.getElementById('win-new').addEventListener('click', () => startNewGame());
 shareBtn.addEventListener('click', shareWin);
+winReplayBtn.addEventListener('click', startReplay);
+replayNextBtn.addEventListener('click', replayNext);
+replaySkipBtn.addEventListener('click', replaySkip);
 difficultyBtn.addEventListener('click', () => {
   if (mode === 'spider') {
     startNewGame({ suits: spiderSuits === 1 ? 2 : spiderSuits === 2 ? 4 : 1 });

@@ -539,9 +539,39 @@ body {
 
 .win-actions {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: center;
   margin-top: 4px;
+}
+
+.replay {
+  position: fixed;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 1500;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 16px;
+  border: 1px solid rgba(var(--slot-rgb), 0.32);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(28, 40, 82, 0.9), rgba(9, 14, 34, 0.92));
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(200, 222, 255, 0.14);
+}
+
+.replay[hidden] { display: none; }
+
+.replay-count {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(190, 210, 255, 0.8);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .stats-actions {
