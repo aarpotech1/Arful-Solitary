@@ -50,6 +50,15 @@ const winScoreEl = document.getElementById('win-score');
 const winTimeEl = document.getElementById('win-time');
 const winBestEl = document.getElementById('win-best');
 const shareBtn = document.getElementById('win-share');
+const tutorialEl = document.getElementById('tutorial');
+const tutorialSpot = document.getElementById('tutorial-spot');
+const tutorialBadge = document.getElementById('tutorial-badge');
+const tutorialTitle = document.getElementById('tutorial-title');
+const tutorialTextEl = document.getElementById('tutorial-text');
+const tutorialDots = document.getElementById('tutorial-dots');
+const tutorialNext = document.getElementById('tutorial-next');
+const tutorialSkip = document.getElementById('tutorial-skip');
+const statsTutorialBtn = document.getElementById('stats-tutorial');
 const sparkleCanvas = document.getElementById('sparkle');
 const soundBtn = document.getElementById('sound');
 const themeBtn = document.getElementById('theme-btn');
@@ -930,6 +939,132 @@ async function shareWin() {
   setTimeout(() => { shareBtn.textContent = 'Share'; }, 1400);
 }
 
+// ------------------------------------------------------------ tutorial -----
+
+// A short guided tour for new players: the board dimmed behind a spotlight on
+// the pile being explained, one numbered callout per step. It shows once on
+// first launch and can be replayed from the stats panel.
+const TUTORIAL_KEY = 'arful-solitary.tutorial.v1';
+
+const TUTORIAL_STEPS = [
+  {
+    title: 'Moving cards',
+    text: 'Drag a card onto a card one rank higher in the other colour, or tap the card and then where it should go.',
+    target: { pile: 'tableau', index: 0 },
+  },
+  {
+    title: 'Runs travel together',
+    text: 'A stack built in descending alternating colours moves as one. Drag any card in the run and everything above it comes along.',
+    target: { pile: 'tableau', index: 1 },
+  },
+  {
+    title: 'Hidden cards flip',
+    text: 'Clear the top of a pile and the face-down card beneath turns over on its own.',
+    target: { pile: 'tableau', index: 2 },
+  },
+  {
+    title: 'The stock',
+    text: 'Tap the deck in the top-left corner to deal fresh cards to the waste pile beside it.',
+    target: { pile: 'stock' },
+  },
+  {
+    title: 'The foundations',
+    text: 'Build each suit up from Ace to King in the four slots above the board to clear it.',
+    target: { pile: 'foundation', index: 0 },
+  },
+  {
+    title: 'Your daily deal',
+    text: 'Every day deals the same board for everyone. Try today\u2019s from the Daily button.',
+    target: { button: 'daily' },
+  },
+];
+
+let tutorialStep = 0;
+let tutorialOpen = false;
+
+function tutorialSeen() {
+  try {
+    return localStorage.getItem(TUTORIAL_KEY) === 'done';
+  } catch (err) {
+    return false;
+  }
+}
+
+function markTutorialSeen() {
+  try {
+    localStorage.setItem(TUTORIAL_KEY, 'done');
+  } catch (err) {
+    // storage unavailable: the tour just shows again next launch
+  }
+}
+
+function openTutorial() {
+  tutorialStep = 0;
+  tutorialOpen = true;
+  tutorialEl.hidden = false;
+  renderTutorial();
+}
+
+function closeTutorial() {
+  tutorialOpen = false;
+  tutorialEl.hidden = true;
+  markTutorialSeen();
+}
+
+function tutorialRect() {
+  const step = TUTORIAL_STEPS[tutorialStep];
+  if (!step) return null;
+  if (step.target.button) {
+    const el = document.getElementById(step.target.button);
+    if (!el || el.hidden) return null;
+    return el.getBoundingClientRect();
+  }
+  if (mode !== 'klondike' || !geo) return null;
+  const key = step.target.pile === 'tableau'
+    ? `tableau-${step.target.index}`
+    : step.target.pile === 'foundation'
+      ? `foundation-${step.target.index}`
+      : step.target.pile;
+  const r = pileRect(key);
+  const br = board.getBoundingClientRect();
+  return { left: br.left + r.x, top: br.top + r.y, width: geo.cw, height: geo.ch };
+}
+
+function updateTutorialSpot() {
+  const r = tutorialRect();
+  tutorialEl.classList.toggle('is-spotless', !r);
+  tutorialBadge.textContent = String(tutorialStep + 1);
+  if (!r) {
+    tutorialSpot.hidden = true;
+    tutorialBadge.hidden = true;
+    return;
+  }
+  const pad = 8;
+  tutorialSpot.hidden = false;
+  tutorialBadge.hidden = false;
+  tutorialSpot.style.left = `${r.left - pad}px`;
+  tutorialSpot.style.top = `${r.top - pad}px`;
+  tutorialSpot.style.width = `${r.width + pad * 2}px`;
+  tutorialSpot.style.height = `${r.height + pad * 2}px`;
+  tutorialBadge.style.left = `${r.left - pad}px`;
+  tutorialBadge.style.top = `${r.top - pad}px`;
+}
+
+function renderTutorial() {
+  const step = TUTORIAL_STEPS[tutorialStep];
+  if (!step) return;
+  tutorialTitle.textContent = step.title;
+  tutorialTextEl.textContent = step.text;
+  tutorialNext.textContent = tutorialStep === TUTORIAL_STEPS.length - 1 ? 'Got it' : 'Next';
+  tutorialDots.textContent = '';
+  for (let i = 0; i < TUTORIAL_STEPS.length; i++) {
+    const dot = document.createElement('span');
+    dot.className = i === tutorialStep ? 'dot is-active' : 'dot';
+    tutorialDots.appendChild(dot);
+  }
+  updateTutorialSpot();
+}
+
 function tableauFaceUpCount(s) {
   let count = 0;
   for (const column of s.tableau) {
@@ -1396,7 +1531,10 @@ board.addEventListener('pointerdown', onPointerDown);
 window.addEventListener('pointermove', onPointerMove);
 window.addEventListener('pointerup', onPointerUp);
 window.addEventListener('pointercancel', onPointerUp);
-window.addEventListener('resize', () => render());
+window.addEventListener('resize', () => {
+  render();
+  if (tutorialOpen) updateTutorialSpot();
+});
 document.getElementById('new-game').addEventListener('click', () => startNewGame());
 document.getElementById('win-new').addEventListener('click', () => startNewGame());
 shareBtn.addEventListener('click', shareWin);
@@ -1416,6 +1554,18 @@ dailyBtn.addEventListener('click', openDailyPanel);
 dailyClose.addEventListener('click', () => { dailyPanel.hidden = true; });
 statsBtn.addEventListener('click', showWins);
 statsClose.addEventListener('click', () => { statsPanel.hidden = true; });
+statsTutorialBtn.addEventListener('click', () => {
+  statsPanel.hidden = true;
+  openTutorial();
+});
+tutorialNext.addEventListener('click', () => {
+  if (tutorialStep >= TUTORIAL_STEPS.length - 1) closeTutorial();
+  else {
+    tutorialStep++;
+    renderTutorial();
+  }
+});
+tutorialSkip.addEventListener('click', closeTutorial);
 dealBtn.addEventListener('click', openDealPanel);
 dealClose.addEventListener('click', closeDealPanel);
 dealForm.addEventListener('submit', (e) => {
@@ -1432,3 +1582,4 @@ autoBtn.addEventListener('click', startAutoComplete);
 // without recording anything; otherwise keep the fresh deal above.
 restoreGame();
 render();
+if (!tutorialSeen()) openTutorial();

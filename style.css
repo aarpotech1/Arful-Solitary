@@ -538,6 +538,125 @@ body {
   margin-top: 4px;
 }
 
+.stats-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+/* ------------------------------------------------------------- tutorial --- */
+
+.tutorial {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+}
+
+.tutorial[hidden] { display: none; }
+
+.tutorial.is-spotless {
+  background: rgba(4, 6, 18, 0.74);
+}
+
+.tutorial-spot {
+  position: fixed;
+  border: 1px solid rgba(var(--accent-rgb), 0.7);
+  border-radius: 14px;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 200vmax rgba(4, 6, 18, 0.74),
+    0 0 26px rgba(var(--accent-rgb), 0.45);
+  transition: left 0.25s ease, top 0.25s ease, width 0.25s ease, height 0.25s ease;
+}
+
+.tutorial-spot[hidden] { display: none; }
+
+.tutorial-badge {
+  position: fixed;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(var(--accent-rgb), 0.8);
+  background: rgba(8, 14, 34, 0.9);
+  color: #eaf2ff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+  transform: translate(-40%, -40%);
+  pointer-events: none;
+  box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.5);
+}
+
+.tutorial-badge[hidden] { display: none; }
+
+.tutorial-card {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  width: min(92vw, 400px);
+  padding: 18px 20px 16px;
+  border: 1px solid rgba(var(--slot-rgb), 0.32);
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(28, 40, 82, 0.88), rgba(9, 14, 34, 0.9));
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.55),
+    0 0 40px rgba(var(--fill-rgb), 0.22),
+    inset 0 1px 0 rgba(200, 222, 255, 0.16);
+  text-align: center;
+}
+
+.tutorial-count {
+  margin: 0 0 4px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(190, 210, 255, 0.66);
+}
+
+.tutorial-card h2 {
+  margin: 0 0 6px;
+  font-size: 19px;
+  letter-spacing: 0.05em;
+  color: #eaf2ff;
+  text-shadow: 0 0 18px rgba(var(--accent-rgb), 0.55);
+}
+
+.tutorial-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #c9d6f5;
+}
+
+.tutorial-dots {
+  display: flex;
+  gap: 7px;
+  justify-content: center;
+  margin: 14px 0 12px;
+}
+
+.tutorial-dots .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(var(--slot-rgb), 0.35);
+}
+
+.tutorial-dots .dot.is-active {
+  background: rgb(var(--accent-rgb));
+  box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.7);
+}
+
+.tutorial-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
 .stats-tabs {
   display: flex;
   flex-wrap: wrap;

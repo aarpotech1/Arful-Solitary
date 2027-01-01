@@ -84,7 +84,24 @@
       <div><dt>Current streak</dt><dd id="stat-streak">0</dd></div>
       <div><dt>Best run</dt><dd id="stat-best">0</dd></div>
     </dl>
-    <button id="stats-close" class="btn" type="button">Close</button>
+    <div class="stats-actions">
+      <button id="stats-tutorial" class="btn btn-small" type="button">Replay tutorial</button>
+      <button id="stats-close" class="btn btn-small" type="button">Close</button>
+    </div>
+  </div>
+</div>
+<div id="tutorial" class="tutorial" hidden>
+  <div class="tutorial-spot" id="tutorial-spot"></div>
+  <span class="tutorial-badge" id="tutorial-badge" hidden>1</span>
+  <div class="tutorial-card">
+    <p class="tutorial-count" id="tutorial-count"></p>
+    <h2 id="tutorial-title"></h2>
+    <p class="tutorial-text" id="tutorial-text"></p>
+    <div class="tutorial-dots" id="tutorial-dots"></div>
+    <div class="tutorial-actions">
+      <button id="tutorial-skip" class="btn btn-small" type="button">Skip</button>
+      <button id="tutorial-next" class="btn" type="button">Next</button>
+    </div>
   </div>
 </div>
 <div id="win" class="win" hidden>
