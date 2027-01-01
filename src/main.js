@@ -104,6 +104,7 @@ let autoSteps = 0;
 let celebrated = false;
 let hintLabelTimer = null;
 let lastWin = null; // details of the game just won, for the share card
+let animate = false; // true only while rendering a move, undo or redo
 let statsTab = 'all'; // which game the statistics panel is showing
 
 // One record per game type, plus the All tab that sums them.
@@ -126,6 +127,18 @@ function activeRules() {
 
 const cardEls = new Map(); // card id -> element
 const slotEls = new Map(); // slot key -> element
+let lastPositions = new Map(); // card id -> previous {x, y}, for move glides
+let movingToken = 0;
+
+// Clear the glide classes once the last animated render has finished moving;
+// a newer move restarts the clock, so mid-flight glides are never cut off.
+function scheduleMovingCleanup() {
+  const token = ++movingToken;
+  setTimeout(() => {
+    if (token !== movingToken) return;
+    for (const el of cardEls.values()) el.classList.remove('moving');
+  }, 240);
+}
 
 // ---------------------------------------------------------------- slots ---
 
@@ -260,10 +273,15 @@ function renderKlondike() {
   const hintIds = hint ? new Set(hint.cardIds) : null;
   const cardFont = Math.round(geo.cw * 0.24);
   const slotFont = Math.round(geo.cw * 0.4);
+  const animating = animate;
 
   for (const card of cards) {
     const el = cardEls.get(card.id);
     const p = geo.positions.get(card.id);
+    const prev = lastPositions.get(card.id);
+    if (prev && (prev.x !== p.x || prev.y !== p.y)) {
+      el.classList.toggle('moving', animating);
+    }
     el.style.width = `${geo.cw}px`;
     el.style.height = `${geo.ch}px`;
     el.style.fontSize = `${cardFont}px`;
@@ -273,6 +291,9 @@ function renderKlondike() {
     el.classList.toggle('selected', isSelectedId(card.id));
     el.classList.toggle('hint', !!hintIds && hintIds.has(card.id));
   }
+
+  lastPositions = geo.positions;
+  if (animating) scheduleMovingCleanup();
 
   const hintSlot = hint && hint.target ? slotKeyFor(hint.target) : null;
   for (const [key, el] of slotEls) {
@@ -1180,7 +1201,9 @@ function commit(next, delta = 0, move = null) {
   playMoveSound(before, next, move);
   startTimer();
   checkWin();
+  animate = true;
   render();
+  animate = false;
   saveGame();
 }
 
@@ -1208,7 +1231,9 @@ function stepHistory(delta) {
   hint = null;
   if (spiderBoard) spiderBoard.clearSelection();
   if (activeRules().isWon(state)) checkWin();
+  animate = true;
   render();
+  animate = false;
   saveGame();
 }
 
@@ -1521,6 +1546,7 @@ spiderBoard = createSpiderBoard(spiderBoardEl, {
   refresh: () => render(),
   getHint: () => hint,
   clearHint: () => { if (hint) { hint = null; render(); } },
+  isAnimating: () => animate,
 });
 document.addEventListener('pointerdown', unlockAudio);
 soundBtn.addEventListener('click', () => {

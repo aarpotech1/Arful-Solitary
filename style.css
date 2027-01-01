@@ -325,9 +325,15 @@ body {
   width: 60px;
   height: 87px;
   font-size: 14px;
-  transition: transform 0.18s ease;
   will-change: transform;
   touch-action: none;
+}
+
+/* Cards glide to their new pile after a move, undo or redo; drags, resizes
+   and fresh deals stay instant. The dragging rule comes after on purpose:
+   a card being dragged never transitions. */
+.card.moving {
+  transition: transform 180ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 .card.dragging { transition: none; }

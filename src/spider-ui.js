@@ -14,7 +14,7 @@ const COLUMNS = 10;
 const COMPLETED_SLOTS = 8;
 
 export function createSpiderBoard(boardEl, hooks) {
-  const { getState, onMove, onIllegalDrop, refresh, getHint, clearHint } = hooks;
+  const { getState, onMove, onIllegalDrop, refresh, getHint, clearHint, isAnimating } = hooks;
 
   const cardEls = new Map();
 
@@ -49,6 +49,16 @@ export function createSpiderBoard(boardEl, hooks) {
   let selected = null;
   let gesture = null;
   let drag = null;
+  let lastPositions = new Map(); // card id -> previous {x, y}, for move glides
+  let movingToken = 0;
+
+  function scheduleMovingCleanup() {
+    const token = ++movingToken;
+    setTimeout(() => {
+      if (token !== movingToken) return;
+      for (const el of cardEls.values()) el.classList.remove('moving');
+    }, 240);
+  }
 
   // ---------------------------------------------------------------- layout ---
 
@@ -127,11 +137,16 @@ export function createSpiderBoard(boardEl, hooks) {
     const hintIds = hint && hint.cardIds ? new Set(hint.cardIds) : null;
     const hintStock = !!(hint && hint.target && hint.target.pile === 'stock');
     const fontSize = Math.round(geo.cw * 0.24);
+    const animating = !!(isAnimating && isAnimating());
 
     for (const card of cards) {
       const el = cardEls.get(card.id);
       const p = geo.positions.get(card.id);
       if (!el || !p) continue;
+      const prev = lastPositions.get(card.id);
+      if (prev && (prev.x !== p.x || prev.y !== p.y)) {
+        el.classList.toggle('moving', animating);
+      }
       el.style.width = `${geo.cw}px`;
       el.style.height = `${geo.ch}px`;
       el.style.fontSize = `${fontSize}px`;
@@ -141,6 +156,9 @@ export function createSpiderBoard(boardEl, hooks) {
       el.classList.toggle('selected', !!selIds && selIds.has(card.id));
       el.classList.toggle('hint', !!hintIds && hintIds.has(card.id));
     }
+
+    lastPositions = geo.positions;
+    if (animating) scheduleMovingCleanup();
 
     const slotFont = Math.round(geo.cw * 0.42);
     placeSlot(stockSlot, geo.stock, geo.cw, geo.ch, slotFont);
@@ -172,6 +190,7 @@ export function createSpiderBoard(boardEl, hooks) {
   function reset() {
     for (const el of cardEls.values()) el.remove();
     cardEls.clear();
+    lastPositions = new Map();
     selected = null;
     gesture = null;
     drag = null;
