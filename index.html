@@ -19,8 +19,7 @@
   <div class="hud-row">
     <h1 class="brand">Arful Solitary</h1>
     <div class="hud-actions">
-      <button id="ambient" class="btn btn-small is-off" type="button" aria-pressed="false">Music off</button>
-      <button id="sound" class="btn btn-small" type="button" aria-pressed="true">Sound</button>
+      <button id="settings-btn" class="btn btn-small" type="button">Settings</button>
       <button id="new-game" class="btn" type="button">New Game</button>
     </div>
   </div>
@@ -49,14 +48,48 @@
 <main id="board" class="board" aria-label="Klondike solitaire board"></main>
 <main id="spider-board" class="board" aria-label="Spider solitaire board" hidden></main>
 <main id="freecell-board" class="board" aria-label="FreeCell board" hidden></main>
-<div id="theme-panel" class="win" hidden>
-  <div class="win-card">
-    <h2>Deck &amp; colours</h2>
-    <h3 class="theme-heading">Card backs</h3>
-    <div class="theme-grid" id="theme-backs"></div>
-    <h3 class="theme-heading">Suit colours</h3>
-    <div class="theme-grid" id="theme-palettes"></div>
-    <button id="theme-close" class="btn" type="button">Close</button>
+<div id="settings" class="win" hidden>
+  <div class="win-card settings-card" id="settings-card">
+    <h2>Settings</h2>
+    <div class="settings-section" id="settings-sound">
+      <h3 class="settings-heading">Sound</h3>
+      <div class="settings-row">
+        <button id="sound" class="btn btn-small" type="button" aria-pressed="true">Sound</button>
+      </div>
+    </div>
+    <div class="settings-section" id="settings-music">
+      <h3 class="settings-heading">Music</h3>
+      <div class="settings-row">
+        <button id="ambient" class="btn btn-small is-off" type="button" aria-pressed="false">Music off</button>
+      </div>
+    </div>
+    <div class="settings-section" id="settings-deck">
+      <h3 class="settings-heading">Deck &amp; colours</h3>
+      <h4 class="theme-heading">Card backs</h4>
+      <div class="theme-grid" id="theme-backs"></div>
+      <h4 class="theme-heading">Suit colours</h4>
+      <div class="theme-grid" id="theme-palettes"></div>
+    </div>
+    <div class="settings-section" id="settings-tutorial">
+      <h3 class="settings-heading">Tutorial</h3>
+      <div class="settings-row">
+        <button id="tutorial-replay" class="btn btn-small" type="button">Replay tutorial</button>
+      </div>
+    </div>
+    <div class="settings-section" id="settings-backup">
+      <h3 class="settings-heading">Backup</h3>
+      <div class="backup">
+        <div class="backup-row">
+          <button id="backup-export" class="btn btn-small" type="button">Export</button>
+          <button id="backup-import" class="btn btn-small" type="button">Import</button>
+        </div>
+        <textarea id="backup-text" class="backup-text" rows="4" placeholder="Paste a backup here to restore it" aria-label="Backup text"></textarea>
+        <p class="backup-status" id="backup-status" hidden></p>
+      </div>
+    </div>
+    <div class="settings-footer">
+      <button id="settings-close" class="btn" type="button">Close</button>
+    </div>
   </div>
 </div>
 <div id="daily-panel" class="win" hidden>
@@ -116,17 +149,8 @@
     </dl>
     <div class="win-chart" id="win-chart"></div>
     <div class="badges" id="badges"></div>
-    <div class="backup">
-      <p class="backup-title">Backup</p>
-      <div class="backup-row">
-        <button id="backup-export" class="btn btn-small" type="button">Export</button>
-        <button id="backup-import" class="btn btn-small" type="button">Import</button>
-      </div>
-      <textarea id="backup-text" class="backup-text" rows="4" placeholder="Paste a backup here to restore it" aria-label="Backup text"></textarea>
-      <p class="backup-status" id="backup-status" hidden></p>
-    </div>
     <div class="stats-actions">
-      <button id="stats-tutorial" class="btn btn-small" type="button">Replay tutorial</button>
+      <button id="stats-tutorial" class="btn btn-small" type="button">Tutorial</button>
       <button id="stats-close" class="btn btn-small" type="button">Close</button>
     </div>
   </div>

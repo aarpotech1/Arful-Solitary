@@ -88,9 +88,12 @@ const stuckNewBtn = document.getElementById('stuck-new');
 const sparkleCanvas = document.getElementById('sparkle');
 const soundBtn = document.getElementById('sound');
 const ambientBtn = document.getElementById('ambient');
+const settingsBtn = document.getElementById('settings-btn');
+const settingsEl = document.getElementById('settings');
+const settingsCard = document.getElementById('settings-card');
+const settingsCloseBtn = document.getElementById('settings-close');
+const tutorialReplayBtn = document.getElementById('tutorial-replay');
 const themeBtn = document.getElementById('theme-btn');
-const themePanel = document.getElementById('theme-panel');
-const themeClose = document.getElementById('theme-close');
 const themeBacksEl = document.getElementById('theme-backs');
 const themePalettesEl = document.getElementById('theme-palettes');
 const dailyPanel = document.getElementById('daily-panel');
@@ -1449,8 +1452,26 @@ function renderBadges() {
 const BACKUP_KEYS = [STATS_KEY, STORE_KEY, DAILY_KEY, WEEK_KEY, MONTH_KEY, CURATED_KEY, FAV_KEY, DEALS_KEY, THEME_KEY];
 let backupStatusTimer = null;
 
-function showBackupStatus(message) {
-  backupStatusEl.textContent = message;
+// ------------------------------------------------------------- settings ----
+
+// One place for the scattered options: sound and music toggles, the deck and
+// palette picker, the tutorial replay and the save backup. The opener buttons
+// that used to show their own panels land on the right section instead.
+function openSettings(section) {
+  settingsEl.hidden = false;
+  if (section) {
+    const target = document.getElementById(`settings-${section}`);
+    if (target) target.scrollIntoView({ block: 'start' });
+  } else if (settingsCard) {
+    settingsCard.scrollTop = 0;
+  }
+}
+
+function closeSettings() {
+  settingsEl.hidden = true;
+}
+
+function showBackupStatus(message) {  backupStatusEl.textContent = message;
   backupStatusEl.hidden = false;
   if (backupStatusTimer) clearTimeout(backupStatusTimer);
   backupStatusTimer = setTimeout(() => { backupStatusEl.hidden = true; }, 3000);
@@ -2479,8 +2500,7 @@ function startNewGame(options = {}) {
 buildSlots();
 applyTheme(theme);
 buildThemePicker();
-themeBtn.addEventListener('click', () => { themePanel.hidden = false; });
-themeClose.addEventListener('click', () => { themePanel.hidden = true; });
+themeBtn.addEventListener('click', () => openSettings('deck'));
 spiderBoard = createSpiderBoard(spiderBoardEl, {
   getState: () => (mode === 'spider' && !replaying && !timedOut ? state : null),
   onMove: (move) => attemptMove(move),
@@ -2545,6 +2565,12 @@ statsBtn.addEventListener('click', showWins);
 statsClose.addEventListener('click', () => { statsPanel.hidden = true; });
 statsTutorialBtn.addEventListener('click', () => {
   statsPanel.hidden = true;
+  openSettings('tutorial');
+});
+settingsBtn.addEventListener('click', () => openSettings());
+settingsCloseBtn.addEventListener('click', closeSettings);
+tutorialReplayBtn.addEventListener('click', () => {
+  closeSettings();
   openTutorial();
 });
 backupExportBtn.addEventListener('click', exportBackup);

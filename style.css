@@ -896,6 +896,52 @@ body {
   white-space: nowrap;
 }
 
+.settings-card {
+  max-width: 360px;
+  max-height: min(86vh, 780px);
+  overflow-y: auto;
+  padding-bottom: 0;
+  text-align: left;
+}
+
+.settings-card h2 {
+  text-align: center;
+  margin-bottom: 6px;
+}
+
+.settings-section {
+  padding: 16px 0;
+  border-top: 1px solid rgba(var(--slot-rgb), 0.16);
+}
+
+.settings-section:first-of-type {
+  border-top: none;
+  padding-top: 4px;
+}
+
+.settings-heading {
+  margin: 0 0 10px;
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #eaf2ff;
+  text-shadow: 0 0 14px rgba(var(--accent-rgb), 0.4);
+}
+
+.settings-row {
+  display: flex;
+  gap: 8px;
+}
+
+.settings-footer {
+  position: sticky;
+  bottom: 0;
+  margin: 10px -24px 0;
+  padding: 14px 24px 20px;
+  background: linear-gradient(180deg, rgba(9, 14, 34, 0) 0%, rgba(12, 18, 40, 0.95) 55%);
+  text-align: center;
+}
+
 .win-chart {
   display: flex;
   align-items: stretch;
