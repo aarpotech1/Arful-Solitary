@@ -12,6 +12,7 @@ import { SUIT_SYMBOLS, isRed, suitOf } from './rules.js';
 const GAP = 4;
 const CARD_RATIO = 1.45;
 const DRAG_THRESHOLD = 6;
+const DOUBLE_TAP_MS = 350;
 const COLUMNS = 8;
 const CELLS = 4;
 const FOUNDATIONS = 4;
@@ -54,6 +55,7 @@ export function createFreeCellBoard(boardEl, hooks) {
   let selected = null;
   let gesture = null;
   let drag = null;
+  let lastTap = null; // { id, at } of the last card tap, for double-tap moves
   let lastPositions = new Map();
   let movingToken = 0;
 
@@ -199,6 +201,7 @@ export function createFreeCellBoard(boardEl, hooks) {
     selected = null;
     gesture = null;
     drag = null;
+    lastTap = null;
   }
 
   function clearSelection() {
@@ -427,8 +430,33 @@ export function createFreeCellBoard(boardEl, hooks) {
     if (drag) moveDrag(e);
   }
 
+  // The obvious move for a double-tapped card: home if it can, else a column
+  // top card parks in a free cell.
+  function tryAutoMove(cardId) {
+    const state = getState();
+    const loc = locate(cardId);
+    if (!loc) return false;
+    if (loc.pile === 'cell') {
+      return onMove({ type: 'cellToFoundation', cell: loc.index });
+    }
+    if (loc.pile === 'tableau') {
+      const column = state.tableau[loc.index];
+      if (loc.cardIndex !== column.length - 1) return false;
+      if (onMove({ type: 'tableauToFoundation', column: loc.index, cardIndex: loc.cardIndex })) {
+        return true;
+      }
+      return onMove({ type: 'tableauToCell', column: loc.index, cardIndex: loc.cardIndex });
+    }
+    return false;
+  }
+
   function handleTap(g) {
     const state = getState();
+    const now = Date.now();
+    const doubleTap = g.cardId != null && lastTap && lastTap.id === g.cardId
+      && now - lastTap.at < DOUBLE_TAP_MS;
+    lastTap = g.cardId != null ? { id: g.cardId, at: now } : null;
+    if (doubleTap && tryAutoMove(g.cardId)) return;
 
     if (selected && g.hit) {
       const move = moveFor(selected, g.hit);

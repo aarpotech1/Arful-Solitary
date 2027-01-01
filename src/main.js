@@ -81,6 +81,7 @@ const calGrid = document.getElementById('cal-grid');
 const GAP = 6;
 const CARD_RATIO = 1.45;
 const DRAG_THRESHOLD = 6;
+const DOUBLE_TAP_MS = 350;
 const TIME_PENALTY_STEP = 10; // one point lost per this many seconds played
 const STORE_KEY = 'arful-solitary.best.v1';
 const STATS_KEY = 'arful-solitary.stats.v1';
@@ -112,6 +113,7 @@ let autoSteps = 0;
 let celebrated = false;
 let hintLabelTimer = null;
 let lastWin = null; // details of the game just won, for the share card
+let lastTap = null; // { id, at } of the last card tap, for double-tap moves
 let animate = false; // true only while rendering a move, undo or redo
 let statsTab = 'all'; // which game the statistics panel is showing
 
@@ -1491,7 +1493,31 @@ function endDrag() {
   drag = null;
 }
 
+// The obvious move for a double-tapped card: a waste or column top card goes
+// home when it can. Only used in Klondike; FreeCell has its own handler.
+function tryAutoMove(cardId) {
+  if (mode !== 'klondike') return false;
+  const loc = locateCard(cardId);
+  if (!loc) return false;
+  let move = null;
+  if (loc.pile === 'waste' && loc.cardIndex === state.waste.length - 1) {
+    move = { type: 'wasteToFoundation' };
+  } else if (loc.pile === 'tableau') {
+    const column = state.tableau[loc.index];
+    if (loc.cardIndex === column.length - 1) {
+      move = { type: 'tableauToFoundation', column: loc.index, cardIndex: loc.cardIndex };
+    }
+  }
+  return !!move && attemptMove(move);
+}
+
 function handleTap(g) {
+  const now = Date.now();
+  const doubleTap = g.cardId != null && lastTap && lastTap.id === g.cardId
+    && now - lastTap.at < DOUBLE_TAP_MS;
+  lastTap = g.cardId != null ? { id: g.cardId, at: now } : null;
+  if (doubleTap && tryAutoMove(g.cardId)) return;
+
   let target = null;
 
   if (g.loc) {
@@ -1658,6 +1684,7 @@ function startNewGame(options = {}) {
   gesture = null;
   drag = null;
   hint = null;
+  lastTap = null;
   resetTimer();
   for (const el of cardEls.values()) el.remove();
   cardEls.clear();
