@@ -7,6 +7,10 @@ export const CARD_BACKS = [
   { id: 'nebula', name: 'Nebula' },
   { id: 'constellation', name: 'Constellation' },
   { id: 'monolith', name: 'Monolith' },
+  { id: 'winter', name: 'Winter' },
+  { id: 'spring', name: 'Spring' },
+  { id: 'summer', name: 'Summer' },
+  { id: 'autumn', name: 'Autumn' },
 ];
 
 export const PALETTES = [
