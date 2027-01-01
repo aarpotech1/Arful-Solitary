@@ -36,7 +36,7 @@ export function shuffle(cards, rand) {
   return out;
 }
 
-export function newGame(seed = Date.now() >>> 0) {
+export function newGame(seed = Date.now() >>> 0, drawCount = 1) {
   const s = seed >>> 0;
   const rand = mulberry32(s);
   const deck = shuffle(createDeck(), rand);
@@ -51,12 +51,20 @@ export function newGame(seed = Date.now() >>> 0) {
     tableau.push(column);
   }
   const stock = deck.slice(next).map(c => ({ id: c.id, faceUp: false }));
-  return { seed: s, stock, waste: [], foundations: [[], [], [], []], tableau };
+  return {
+    seed: s,
+    drawCount: drawCount === 3 ? 3 : 1,
+    stock,
+    waste: [],
+    foundations: [[], [], [], []],
+    tableau,
+  };
 }
 
 export function cloneState(state) {
   return {
     seed: state.seed,
+    drawCount: state.drawCount || 1,
     stock: state.stock.map(c => ({ ...c })),
     waste: state.waste.map(c => ({ ...c })),
     foundations: state.foundations.map(pile => pile.map(c => ({ ...c }))),
@@ -111,10 +119,14 @@ export function applyMove(state, move) {
 
   switch (move.type) {
     case 'draw': {
+      const drawCount = s.drawCount || 1;
       if (s.stock.length) {
-        const card = s.stock.pop();
-        card.faceUp = true;
-        s.waste.push(card);
+        const take = Math.min(drawCount, s.stock.length);
+        for (let i = 0; i < take; i++) {
+          const card = s.stock.pop();
+          card.faceUp = true;
+          s.waste.push(card);
+        }
         return s;
       }
       if (!s.waste.length) return null;
@@ -185,4 +197,58 @@ export function applyMove(state, move) {
     default:
       return null;
   }
+}
+
+// Standard Klondike scoring. Time and undo penalties are applied by the game
+// loop; this table covers the points a single board move is worth.
+export const SCORE = {
+  wasteToTableau: 5,
+  wasteToFoundation: 10,
+  tableauToFoundation: 10,
+  foundationToTableau: -15,
+  flip: 5,
+  undo: -2,
+  redeal: -100,
+  redealDrawThree: -20,
+};
+
+function faceUpInTableau(state) {
+  let count = 0;
+  for (const column of state.tableau) {
+    for (const card of column) if (card.faceUp) count++;
+  }
+  return count;
+}
+
+// Points earned (or lost) by moving from `before` to `after` with `move`.
+export function scoreDelta(before, after, move) {
+  if (!before || !after || !move) return 0;
+  let points = 0;
+
+  switch (move.type) {
+    case 'draw':
+      if (before.stock.length === 0 && before.waste.length > 0) {
+        points += (before.drawCount === 3) ? SCORE.redealDrawThree : SCORE.redeal;
+      }
+      break;
+    case 'wasteToTableau':
+      points += SCORE.wasteToTableau;
+      break;
+    case 'foundationToTableau':
+      points += SCORE.foundationToTableau;
+      break;
+    case 'wasteToFoundation':
+      points += SCORE.wasteToFoundation;
+      break;
+    case 'tableauToFoundation':
+      points += SCORE.tableauToFoundation;
+      break;
+    default:
+      break;
+  }
+
+  const flips = faceUpInTableau(after) - faceUpInTableau(before);
+  if (flips > 0) points += flips * SCORE.flip;
+
+  return points;
 }

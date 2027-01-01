@@ -1,6 +1,6 @@
 import {
   newGame, applyMove, isWon, isRun, isRed, rankOf, suitOf,
-  SUIT_SYMBOLS, RANK_LABELS,
+  scoreDelta, SCORE, SUIT_SYMBOLS, RANK_LABELS,
 } from './rules.js';
 
 const board = document.getElementById('board');
@@ -8,17 +8,31 @@ const winOverlay = document.getElementById('win');
 const undoBtn = document.getElementById('undo');
 const redoBtn = document.getElementById('redo');
 const movesEl = document.getElementById('moves');
+const scoreEl = document.getElementById('score');
+const timeEl = document.getElementById('time');
+const bestEl = document.getElementById('best');
+const difficultyBtn = document.getElementById('difficulty');
+const winScoreEl = document.getElementById('win-score');
+const winTimeEl = document.getElementById('win-time');
+const winBestEl = document.getElementById('win-best');
 const GAP = 6;
 const CARD_RATIO = 1.45;
 const DRAG_THRESHOLD = 6;
+const TIME_PENALTY_STEP = 10; // one point lost per this many seconds played
+const STORE_KEY = 'arful-solitary.best.v1';
 
-let state = newGame();
-let history = [state]; // every legal state since the deal, current one at cursor
+let drawCount = 1;
+let state = newGame(undefined, drawCount);
+let baseScore = 0; // points from moves and undo penalties, before the time penalty
+let history = [{ state, score: 0 }]; // every legal snapshot, current one at cursor
 let cursor = 0;
 let selected = null; // { pile, index, cardIndex, cards }
 let gesture = null;  // pointer gesture in progress
 let drag = null;     // active drag
 let geo = null;      // measured layout for the current state
+let winRecorded = false;
+
+const timer = { elapsed: 0, startedAt: 0, running: false, id: null };
 
 const cardEls = new Map(); // card id -> element
 const slotEls = new Map(); // slot key -> element
@@ -105,7 +119,11 @@ function measure() {
   const positions = new Map();
 
   state.stock.forEach((card, i) => positions.set(card.id, { x: piles.stock.x, y: piles.stock.y, z: 10 + i }));
-  state.waste.forEach((card, i) => positions.set(card.id, { x: piles.waste.x, y: piles.waste.y, z: 10 + i }));
+  state.waste.forEach((card, i) => {
+    const fromTop = state.waste.length - 1 - i;
+    const fan = Math.max(0, 2 - fromTop) * cw * 0.16;
+    positions.set(card.id, { x: piles.waste.x + fan, y: piles.waste.y, z: 10 + i });
+  });
   state.foundations.forEach((pile, s) => {
     pile.forEach((card, i) => positions.set(card.id, { x: piles.foundations[s].x, y: piles.foundations[s].y, z: 10 + i }));
   });
@@ -179,6 +197,7 @@ function render() {
   undoBtn.disabled = cursor === 0;
   redoBtn.disabled = cursor >= history.length - 1;
   movesEl.textContent = String(cursor);
+  updateStats();
 }
 
 // -------------------------------------------------------------- locating ---
@@ -261,19 +280,116 @@ function moveFor(info, target) {
   return null;
 }
 
-function commit(next) {
+// ------------------------------------------------------------ score/timer ---
+
+function formatTime(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+function elapsedNow() {
+  return timer.running ? Date.now() - timer.startedAt : timer.elapsed;
+}
+
+function liveScore() {
+  const seconds = Math.floor(elapsedNow() / 1000);
+  const penalty = Math.floor(seconds / TIME_PENALTY_STEP);
+  return Math.max(0, baseScore - penalty);
+}
+
+function loadBest() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (err) {
+    return {};
+  }
+}
+
+function saveBest(all) {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(all));
+  } catch (err) {
+    // Storage unavailable: best runs just stay for this session.
+  }
+}
+
+function bestEntry() {
+  return loadBest()[String(state.drawCount)] || null;
+}
+
+function describeBest(entry) {
+  return entry ? `${entry.score} \u00b7 ${formatTime(entry.time)}` : '\u2014';
+}
+
+function updateStats() {
+  scoreEl.textContent = String(liveScore());
+  timeEl.textContent = formatTime(elapsedNow());
+  bestEl.textContent = describeBest(bestEntry());
+  difficultyBtn.textContent = state.drawCount === 3 ? 'Draw 3' : 'Draw 1';
+}
+
+function startTimer() {
+  if (timer.running || isWon(state)) return;
+  timer.running = true;
+  timer.startedAt = Date.now() - timer.elapsed;
+  timer.id = setInterval(updateStats, 250);
+}
+
+function stopTimer() {
+  if (!timer.running) return;
+  timer.elapsed = Date.now() - timer.startedAt;
+  timer.running = false;
+  if (timer.id) clearInterval(timer.id);
+  timer.id = null;
+}
+
+function resetTimer() {
+  stopTimer();
+  timer.elapsed = 0;
+}
+
+function checkWin() {
+  if (winRecorded || !isWon(state)) return;
+  winRecorded = true;
+  stopTimer();
+
+  const time = elapsedNow();
+  const finalScore = liveScore();
+  const best = loadBest();
+  const key = String(state.drawCount);
+  const entry = best[key] || { score: 0, time: null };
+  if (finalScore > entry.score) entry.score = finalScore;
+  if (entry.time == null || time < entry.time) entry.time = time;
+  best[key] = entry;
+  saveBest(best);
+
+  winScoreEl.textContent = String(finalScore);
+  winTimeEl.textContent = formatTime(time);
+  winBestEl.textContent = describeBest(entry);
+}
+
+// --------------------------------------------------------------- history ---
+
+function commit(next, delta = 0) {
+  baseScore = Math.max(0, baseScore + delta);
   history = history.slice(0, cursor + 1);
-  history.push(next);
+  history.push({ state: next, score: baseScore });
   cursor = history.length - 1;
   state = next;
   selected = null;
+  startTimer();
+  checkWin();
   render();
 }
 
 function attemptMove(move) {
   const next = applyMove(state, move);
   if (!next) return false;
-  commit(next);
+  commit(next, scoreDelta(state, next, move));
   return true;
 }
 
@@ -282,9 +398,15 @@ function stepHistory(delta) {
   if (next < 0 || next >= history.length) return;
   if (drag) endDrag();
   cursor = next;
-  state = history[cursor];
+  state = history[cursor].state;
+  baseScore = history[cursor].score;
+  if (delta < 0) {
+    baseScore = Math.max(0, baseScore + SCORE.undo);
+    history[cursor].score = baseScore;
+  }
   selected = null;
   gesture = null;
+  if (isWon(state)) checkWin();
   render();
 }
 
@@ -451,7 +573,7 @@ function onPointerUp(e) {
     if (move) {
       const next = applyMove(state, move);
       if (next) {
-        commit(next);
+        commit(next, scoreDelta(state, next, move));
         return;
       }
     }
@@ -464,13 +586,17 @@ function onPointerUp(e) {
 
 // ------------------------------------------------------------------ boot ---
 
-function startNewGame() {
-  state = newGame();
-  history = [state];
+function startNewGame(nextDrawCount = drawCount) {
+  drawCount = nextDrawCount === 3 ? 3 : 1;
+  state = newGame(undefined, drawCount);
+  baseScore = 0;
+  history = [{ state, score: 0 }];
   cursor = 0;
+  winRecorded = false;
   selected = null;
   gesture = null;
   drag = null;
+  resetTimer();
   for (const el of cardEls.values()) el.remove();
   cardEls.clear();
   render();
@@ -482,8 +608,9 @@ window.addEventListener('pointermove', onPointerMove);
 window.addEventListener('pointerup', onPointerUp);
 window.addEventListener('pointercancel', onPointerUp);
 window.addEventListener('resize', () => render());
-document.getElementById('new-game').addEventListener('click', startNewGame);
-document.getElementById('win-new').addEventListener('click', startNewGame);
+document.getElementById('new-game').addEventListener('click', () => startNewGame());
+document.getElementById('win-new').addEventListener('click', () => startNewGame());
+difficultyBtn.addEventListener('click', () => startNewGame(drawCount === 3 ? 1 : 3));
 undoBtn.addEventListener('click', () => stepHistory(-1));
 redoBtn.addEventListener('click', () => stepHistory(1));
 

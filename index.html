@@ -17,11 +17,19 @@
   <span class="moves"><span id="moves">0</span> moves</span>
   <button id="redo" class="btn btn-small" type="button" disabled>Redo</button>
 </div>
+<div class="info">
+  <button id="difficulty" class="btn btn-small" type="button">Draw 1</button>
+  <span>Score <b id="score">0</b></span>
+  <span>Time <b id="time">0:00</b></span>
+  <span>Best <b id="best">&mdash;</b></span>
+</div>
 <main id="board" class="board" aria-label="Klondike solitaire board"></main>
 <div id="win" class="win" hidden>
   <div class="win-card">
     <h2>Board cleared</h2>
     <p>All 52 cards reached their foundations.</p>
+    <p class="win-score"><b id="win-score">0</b> points</p>
+    <p class="win-line">Time <b id="win-time">0:00</b> &middot; Best <b id="win-best">&mdash;</b></p>
     <button id="win-new" class="btn" type="button">New Game</button>
   </div>
 </div>

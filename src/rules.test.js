@@ -3,7 +3,7 @@
 
 import {
   newGame, applyMove, isWon, createDeck, shuffle, mulberry32,
-  rankOf, isRed, isRun,
+  rankOf, isRed, isRun, scoreDelta,
 } from './rules.js';
 
 const SPADE = r => r;
@@ -179,6 +179,70 @@ export function runTests() {
   });
   check('four full foundations are a win', isWon(complete) === true);
   check('an unknown move type is rejected', applyMove(game, { type: 'nope' }) === null);
+
+  // --- Draw three --------------------------------------------------------
+  const hard = newGame(1234, 3);
+  check('a draw-3 game remembers its mode', hard.drawCount === 3);
+  check('a draw-1 game remembers its mode', newGame(1234).drawCount === 1);
+  check('a draw-1 game draws a single card', applyMove(newGame(1234), { type: 'draw' }).waste.length === 1);
+  const hardDraw = applyMove(hard, { type: 'draw' });
+  check('drawing with draw-3 turns three cards into the waste',
+    hardDraw.waste.length === 3 && hardDraw.stock.length === 21);
+  const shortStock = { ...hard, stock: hard.stock.slice(0, 2), waste: [] };
+  check('draw-3 never draws more cards than the stock holds',
+    applyMove(shortStock, { type: 'draw' }).waste.length === 2);
+
+  // --- Scoring -----------------------------------------------------------
+  const scWaste = makeState({
+    waste: [card(HEART(7))],
+    tableau: [[card(SPADE(8))], [], [], [], [], [], []],
+  });
+  const scMove = { type: 'wasteToTableau', column: 0 };
+  check('waste to tableau scores 5',
+    scoreDelta(scWaste, applyMove(scWaste, scMove), scMove) === 5);
+
+  const scFlip = makeState({
+    tableau: [
+      [card(SPADE(6), false), card(HEART(8)), card(CLUB(7))],
+      [card(SPADE(9))], [], [], [], [], [],
+    ],
+  });
+  const scFlipMove = { type: 'tableauToTableau', from: 0, to: 1, cardIndex: 1 };
+  check('exposing a face-down card scores 5 for the flip',
+    scoreDelta(scFlip, applyMove(scFlip, scFlipMove), scFlipMove) === 5);
+
+  const scFound = makeState({
+    foundations: [[card(SPADE(0))], [], [], []],
+    tableau: [[card(SPADE(1))], [], [], [], [], [], []],
+  });
+  const scFoundMove = { type: 'tableauToFoundation', column: 0, cardIndex: 0 };
+  check('a card to its foundation scores 10',
+    scoreDelta(scFound, applyMove(scFound, scFoundMove), scFoundMove) === 10);
+
+  const scBack = makeState({
+    foundations: [[card(SPADE(0)), card(SPADE(1))], [], [], []],
+    tableau: [[card(HEART(3))], [], [], [], [], [], []],
+  });
+  const scBackMove = { type: 'foundationToTableau', suit: 0, column: 0 };
+  check('a foundation card back to the tableau costs 15',
+    scoreDelta(scBack, applyMove(scBack, scBackMove), scBackMove) === -15);
+
+  const scWasteFound = makeState({
+    waste: [card(DIAMOND(0))],
+  });
+  const scWasteFoundMove = { type: 'wasteToFoundation' };
+  check('waste to foundation scores 10',
+    scoreDelta(scWasteFound, applyMove(scWasteFound, scWasteFoundMove), scWasteFoundMove) === 10);
+
+  const scRedeal = makeState({ stock: [], waste: [card(HEART(5)), card(CLUB(6))] });
+  const scDrawMove = { type: 'draw' };
+  check('recycling the waste costs 100 in draw-1',
+    scoreDelta(scRedeal, applyMove(scRedeal, scDrawMove), scDrawMove) === -100);
+  const scRedeal3 = { ...scRedeal, drawCount: 3 };
+  check('recycling the waste costs 20 in draw-3',
+    scoreDelta(scRedeal3, applyMove(scRedeal3, scDrawMove), scDrawMove) === -20);
+  check('a plain draw scores nothing',
+    scoreDelta(game, applyMove(game, scDrawMove), scDrawMove) === 0);
 
   return results;
 }

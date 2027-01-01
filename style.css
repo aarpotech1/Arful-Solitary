@@ -72,6 +72,32 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 16px;
+  padding: 0 14px 8px;
+  color: #8b99c6;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.info b {
+  color: #dbe3ff;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.info .btn-small {
+  padding: 4px 12px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
 .board {
   position: relative;
   flex: 1;
@@ -230,4 +256,30 @@ body {
   margin: 0 0 18px;
   color: #a9b6e0;
   font-size: 14px;
+}
+
+.win-card .win-score {
+  margin: 0 0 6px;
+  color: #dbe3ff;
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.win-card .win-score b {
+  font-size: 30px;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.win-card .win-line {
+  margin: 0 0 18px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.win-card .win-line b {
+  color: #dbe3ff;
+  font-variant-numeric: tabular-nums;
 }
