@@ -55,6 +55,11 @@ const themePanel = document.getElementById('theme-panel');
 const themeClose = document.getElementById('theme-close');
 const themeBacksEl = document.getElementById('theme-backs');
 const themePalettesEl = document.getElementById('theme-palettes');
+const dailyPanel = document.getElementById('daily-panel');
+const dailyClose = document.getElementById('daily-close');
+const dailyMonthEl = document.getElementById('daily-month');
+const dailyRateEl = document.getElementById('daily-rate');
+const calGrid = document.getElementById('cal-grid');
 const GAP = 6;
 const CARD_RATIO = 1.45;
 const DRAG_THRESHOLD = 6;
@@ -62,6 +67,7 @@ const TIME_PENALTY_STEP = 10; // one point lost per this many seconds played
 const STORE_KEY = 'arful-solitary.best.v1';
 const STATS_KEY = 'arful-solitary.stats.v1';
 const DEALS_KEY = 'arful-solitary.deals.v1';
+const DAILY_KEY = 'arful-solitary.daily.v1';
 const RECENT_DEALS_MAX = 6;
 
 let drawCount = 1;
@@ -501,6 +507,108 @@ function dealNumber(value) {
   return true;
 }
 
+// -------------------------------------------------------- daily archive ---
+
+function dayKey(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function loadDailyResults() {
+  try {
+    const raw = localStorage.getItem(DAILY_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (err) {
+    return {};
+  }
+}
+
+function saveDailyResults(results) {
+  try {
+    localStorage.setItem(DAILY_KEY, JSON.stringify(results));
+  } catch (err) {
+    // storage unavailable: the archive just isn't kept
+  }
+}
+
+function recordDailyResult(date, result) {
+  if (!date) return;
+  const results = loadDailyResults();
+  const key = dayKey(date);
+  if (results[key] === 'win' && result === 'loss') return; // a win stands
+  results[key] = result;
+  saveDailyResults(results);
+}
+
+function openDailyPanel() {
+  renderCalendar();
+  dailyPanel.hidden = false;
+}
+
+function renderCalendar() {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const year = today.getFullYear();
+  const month = today.getMonth();
+
+  dailyMonthEl.textContent = today.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+
+  const results = loadDailyResults();
+  const offset = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+  let wins = 0;
+  let losses = 0;
+
+  calGrid.textContent = '';
+  for (let i = 0; i < offset; i++) {
+    const blank = document.createElement('div');
+    blank.className = 'cal-day cal-blank';
+    calGrid.appendChild(blank);
+  }
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const date = new Date(year, month, d);
+    const key = dayKey(date);
+    const result = results[key];
+    if (result === 'win') wins++;
+    else if (result === 'loss') losses++;
+
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    cell.className = 'cal-day';
+    if (date.getTime() > today.getTime()) cell.disabled = true;
+    if (date.getTime() === today.getTime()) cell.classList.add('is-today');
+    if (result === 'win' || result === 'loss') cell.classList.add(result === 'win' ? 'is-win' : 'is-loss');
+
+    const num = document.createElement('span');
+    num.className = 'cal-num';
+    num.textContent = String(d);
+    cell.appendChild(num);
+
+    if (result === 'win' || result === 'loss') {
+      const mark = document.createElement('span');
+      mark.className = 'cal-mark';
+      mark.textContent = result === 'win' ? '\u2022' : '\u2715';
+      cell.appendChild(mark);
+    }
+
+    cell.addEventListener('click', () => {
+      dailyPanel.hidden = true;
+      startNewGame({ seed: dailySeed(date), daily: date });
+    });
+    calGrid.appendChild(cell);
+  }
+
+  const played = wins + losses;
+  dailyRateEl.textContent = played
+    ? `${played} played \u00b7 ${Math.round((wins / played) * 100)}% won this month`
+    : 'No daily deals played this month yet';
+}
+
 function loadWins() {
   try {
     const raw = localStorage.getItem(STATS_KEY);
@@ -590,6 +698,7 @@ function checkWin() {
   best[key] = entry;
   saveBest(best);
   recordResult(true);
+  if (daily) recordDailyResult(daily, 'win');
 
   winTextEl.textContent = mode === 'spider'
     ? 'All eight runs cleared off the board.'
@@ -998,7 +1107,10 @@ function setTheme(next) {
 function startNewGame(options = {}) {
   stopAuto();
   // Leaving an unfinished game that had moves counts as a loss.
-  if (!winRecorded && cursor > 0) recordResult(false);
+  if (!winRecorded && cursor > 0) {
+    recordResult(false);
+    if (daily) recordDailyResult(daily, 'loss');
+  }
 
   const seed = options.seed != null
     ? Number(options.seed) >>> 0
@@ -1065,10 +1177,8 @@ modeBtn.addEventListener('click', () => {
   daily = null;
   startNewGame();
 });
-dailyBtn.addEventListener('click', () => {
-  const today = new Date();
-  startNewGame({ seed: dailySeed(today), daily: today });
-});
+dailyBtn.addEventListener('click', openDailyPanel);
+dailyClose.addEventListener('click', () => { dailyPanel.hidden = true; });
 statsBtn.addEventListener('click', showWins);
 statsClose.addEventListener('click', () => { statsPanel.hidden = true; });
 dealBtn.addEventListener('click', openDealPanel);

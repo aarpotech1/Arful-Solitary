@@ -691,3 +691,81 @@ body {
 
 
 .swatch-suits i { font-style: normal; }
+
+
+/* --------------------------------------------------------- daily panel --- */
+
+.daily-month {
+  margin: 0 0 4px;
+  color: #dbe3ff;
+  font-size: 15px;
+  letter-spacing: 0.06em;
+}
+
+.daily-rate {
+  margin: 0 0 14px;
+  color: #8d9cc9;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin: 0 0 16px;
+}
+
+.cal-week span {
+  padding-bottom: 4px;
+  color: #7d8bb8;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+}
+
+.cal-day {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid rgba(var(--slot-rgb), 0.2);
+  border-radius: 10px;
+  background: rgba(var(--fill-rgb), 0.07);
+  color: #cfe0ff;
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-day.cal-blank {
+  border: none;
+  background: none;
+}
+
+.cal-day:disabled { opacity: 0.28; }
+
+.cal-day.is-today {
+  border-color: var(--accent);
+  box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.45);
+  color: #ffffff;
+}
+
+.cal-day.is-win { border-color: rgba(125, 255, 196, 0.6); }
+.cal-day.is-loss { border-color: rgba(255, 138, 138, 0.55); }
+
+.cal-mark {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  font-size: 11px;
+  line-height: 1;
+  text-shadow: 0 0 8px currentColor;
+}
+
+.cal-day.is-win .cal-mark { color: #7dffc4; }
+.cal-day.is-loss .cal-mark { color: #ff8a8a; }
