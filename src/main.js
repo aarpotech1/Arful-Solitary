@@ -195,12 +195,19 @@ function allCards() {
 function measure() {
   const width = board.clientWidth || 320;
   const height = board.clientHeight || 480;
+  const wide = width >= 640; // landscape or tablet: let the layout breathe
+  const topGap = wide ? GAP * 4 : GAP * 2;
 
-  const cw = Math.max(24, Math.floor((width - GAP * 8) / 7));
+  const byWidth = Math.floor((width - GAP * 8) / 7);
+  // Cards may keep growing on wide screens, but never so much that the
+  // columns below lose room to fan out.
+  const cap = wide ? Math.floor((height - GAP - topGap) / 3.2 / CARD_RATIO) : Infinity;
+  const cw = Math.max(24, Math.min(byWidth, cap));
   const ch = Math.round(cw * CARD_RATIO);
-  const colX = i => GAP + i * (cw + GAP);
+  const left = Math.max(GAP, Math.floor((width - (7 * cw + GAP * 6)) / 2));
+  const colX = i => left + i * (cw + GAP);
   const topY = GAP;
-  const tableauY = topY + ch + GAP * 2;
+  const tableauY = topY + ch + topGap;
   const available = Math.max(ch * 1.4, height - tableauY - GAP);
 
   const piles = {
@@ -225,7 +232,8 @@ function measure() {
     if (!column.length) return;
     const offsets = [0];
     for (let i = 1; i < column.length; i++) {
-      offsets.push(offsets[i - 1] + (column[i].faceUp ? ch * 0.3 : ch * 0.14));
+      offsets.push(offsets[i - 1]
+        + (column[i].faceUp ? ch * (wide ? 0.34 : 0.3) : ch * (wide ? 0.16 : 0.14)));
     }
     const total = offsets[offsets.length - 1];
     const scaled = total > 0 && total + ch > available

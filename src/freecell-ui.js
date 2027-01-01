@@ -72,12 +72,19 @@ export function createFreeCellBoard(boardEl, hooks) {
   function measure(state) {
     const width = boardEl.clientWidth || 320;
     const height = boardEl.clientHeight || 480;
+    const wide = width >= 640; // landscape or tablet: let the layout breathe
+    const topGap = wide ? GAP * 4 : GAP * 2;
 
-    const cw = Math.max(24, Math.floor((width - GAP * 9) / 8));
+    const byWidth = Math.floor((width - GAP * 9) / 8);
+    // Cards may keep growing on wide screens, but never so much that the
+    // columns below lose room to fan out.
+    const cap = wide ? Math.floor((height - GAP - topGap) / 3.2 / CARD_RATIO) : Infinity;
+    const cw = Math.max(24, Math.min(byWidth, cap));
     const ch = Math.round(cw * CARD_RATIO);
-    const colX = i => GAP + i * (cw + GAP);
+    const left = Math.max(GAP, Math.floor((width - (8 * cw + GAP * 7)) / 2));
+    const colX = i => left + i * (cw + GAP);
     const topY = GAP;
-    const tableauY = topY + ch + GAP * 2;
+    const tableauY = topY + ch + topGap;
     const available = Math.max(ch * 1.6, height - tableauY - GAP);
 
     const cells = Array.from({ length: CELLS }, (_, i) => ({ x: colX(i), y: topY }));
@@ -96,7 +103,9 @@ export function createFreeCellBoard(boardEl, hooks) {
     state.tableau.forEach((column, ci) => {
       if (!column.length) return;
       const offsets = [0];
-      for (let i = 1; i < column.length; i++) offsets.push(offsets[i - 1] + ch * 0.26);
+      for (let i = 1; i < column.length; i++) {
+        offsets.push(offsets[i - 1] + ch * (wide ? 0.29 : 0.26));
+      }
       const total = offsets[offsets.length - 1];
       const scaled = total > 0 && total + ch > available
         ? Math.max(0.08, (available - ch) / total)

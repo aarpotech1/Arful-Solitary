@@ -65,12 +65,19 @@ export function createSpiderBoard(boardEl, hooks) {
   function measure(state) {
     const width = boardEl.clientWidth || 320;
     const height = boardEl.clientHeight || 480;
+    const wide = width >= 640; // landscape or tablet: let the layout breathe
+    const topGap = wide ? GAP * 4 : GAP * 2;
 
-    const cw = Math.max(20, Math.floor((width - GAP * 11) / 10));
+    const byWidth = Math.floor((width - GAP * 11) / 10);
+    // Cards may keep growing on wide screens, but never so much that the
+    // columns below lose room to fan out.
+    const cap = wide ? Math.floor((height - GAP - topGap) / 3.2 / CARD_RATIO) : Infinity;
+    const cw = Math.max(20, Math.min(byWidth, cap));
     const ch = Math.round(cw * CARD_RATIO);
-    const colX = i => GAP + i * (cw + GAP);
+    const left = Math.max(GAP, Math.floor((width - (10 * cw + GAP * 9)) / 2));
+    const colX = i => left + i * (cw + GAP);
     const topY = GAP;
-    const tableauY = topY + ch + GAP * 2;
+    const tableauY = topY + ch + topGap;
     const available = Math.max(ch * 1.25, height - tableauY - GAP);
 
     const stock = { x: colX(0), y: topY };
@@ -85,7 +92,8 @@ export function createSpiderBoard(boardEl, hooks) {
       if (!column.length) return;
       const offsets = [0];
       for (let i = 1; i < column.length; i++) {
-        offsets.push(offsets[i - 1] + (column[i].faceUp ? ch * 0.24 : ch * 0.11));
+        offsets.push(offsets[i - 1]
+          + (column[i].faceUp ? ch * (wide ? 0.27 : 0.24) : ch * (wide ? 0.13 : 0.11)));
       }
       const total = offsets[offsets.length - 1];
       const scaled = total > 0 && total + ch > available
