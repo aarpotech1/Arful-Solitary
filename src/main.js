@@ -30,6 +30,14 @@ const statPlayed = document.getElementById('stat-played');
 const statRate = document.getElementById('stat-rate');
 const statStreak = document.getElementById('stat-streak');
 const statBest = document.getElementById('stat-best');
+const dealBtn = document.getElementById('deal-btn');
+const dealPanel = document.getElementById('deal-panel');
+const dealForm = document.getElementById('deal-form');
+const dealInput = document.getElementById('deal-input');
+const dealRecent = document.getElementById('deal-recent');
+const dealClose = document.getElementById('deal-close');
+const dealNumberEl = document.getElementById('deal-number');
+const winDealEl = document.getElementById('win-deal');
 const winScoreEl = document.getElementById('win-score');
 const winTimeEl = document.getElementById('win-time');
 const winBestEl = document.getElementById('win-best');
@@ -41,6 +49,8 @@ const DRAG_THRESHOLD = 6;
 const TIME_PENALTY_STEP = 10; // one point lost per this many seconds played
 const STORE_KEY = 'arful-solitary.best.v1';
 const STATS_KEY = 'arful-solitary.stats.v1';
+const DEALS_KEY = 'arful-solitary.deals.v1';
+const RECENT_DEALS_MAX = 6;
 
 let drawCount = 1;
 let state = newGame(undefined, drawCount);
@@ -390,10 +400,71 @@ function updateStats() {
   dailyBtn.classList.toggle('is-active', !!daily);
   dailyTag.hidden = !daily;
   if (daily) dailyDateEl.textContent = formatDailyLabel(daily);
+  dealNumberEl.textContent = String(state.seed);
 }
 
 function formatDailyLabel(date) {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+// ------------------------------------------------------------- deals ------
+
+function loadRecentDeals() {
+  try {
+    const raw = localStorage.getItem(DEALS_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (Array.isArray(parsed)) {
+      return parsed.filter(n => Number.isFinite(n) && n >= 0).slice(0, RECENT_DEALS_MAX);
+    }
+  } catch (err) {
+    // storage unavailable: no history to show
+  }
+  return [];
+}
+
+function rememberDeal(seed) {
+  const list = loadRecentDeals().filter(n => n !== seed);
+  list.unshift(seed);
+  try {
+    localStorage.setItem(DEALS_KEY, JSON.stringify(list.slice(0, RECENT_DEALS_MAX)));
+  } catch (err) {
+    // storage unavailable: the list just isn't kept
+  }
+}
+
+function renderRecentDeals() {
+  dealRecent.textContent = '';
+  for (const seed of loadRecentDeals()) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-small';
+    btn.textContent = `#${seed}`;
+    btn.addEventListener('click', () => dealNumber(seed));
+    dealRecent.appendChild(btn);
+  }
+}
+
+function openDealPanel() {
+  dealInput.value = String(state.seed);
+  dealInput.classList.remove('is-invalid');
+  renderRecentDeals();
+  dealPanel.hidden = false;
+  dealInput.focus();
+  dealInput.select();
+}
+
+function closeDealPanel() {
+  dealPanel.hidden = true;
+  dealInput.blur();
+}
+
+function dealNumber(value) {
+  const text = String(value).trim();
+  if (!/^\d{1,10}$/.test(text)) return false;
+  const seed = Number(text) >>> 0;
+  closeDealPanel();
+  startNewGame(drawCount, { seed });
+  return true;
 }
 
 function loadWins() {
@@ -485,6 +556,7 @@ function checkWin() {
   winScoreEl.textContent = String(finalScore);
   winTimeEl.textContent = formatTime(time);
   winBestEl.textContent = describeBest(entry);
+  winDealEl.textContent = String(state.seed);
   playWin();
 }
 
@@ -824,8 +896,12 @@ function startNewGame(nextDrawCount = drawCount, options = {}) {
   // Leaving an unfinished game that had moves counts as a loss.
   if (!winRecorded && cursor > 0) recordResult(false);
   drawCount = nextDrawCount === 3 ? 3 : 1;
-  state = newGame(options.seed, drawCount);
+  const seed = options.seed != null
+    ? Number(options.seed) >>> 0
+    : 1 + Math.floor(Math.random() * 999999999);
+  state = newGame(seed, drawCount);
   daily = options.daily || null;
+  rememberDeal(state.seed);
   baseScore = 0;
   history = [{ state, score: 0 }];
   cursor = 0;
@@ -860,6 +936,13 @@ dailyBtn.addEventListener('click', () => {
 });
 statsBtn.addEventListener('click', showWins);
 statsClose.addEventListener('click', () => { statsPanel.hidden = true; });
+dealBtn.addEventListener('click', openDealPanel);
+dealClose.addEventListener('click', closeDealPanel);
+dealForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!dealNumber(dealInput.value)) dealInput.classList.add('is-invalid');
+});
+dealInput.addEventListener('input', () => dealInput.classList.remove('is-invalid'));
 undoBtn.addEventListener('click', () => stepHistory(-1));
 redoBtn.addEventListener('click', () => stepHistory(1));
 hintBtn.addEventListener('click', showHint);

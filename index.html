@@ -28,13 +28,27 @@
     <button id="difficulty" class="btn btn-small" type="button">Draw 1</button>
     <button id="daily" class="btn btn-small" type="button">Daily</button>
     <button id="stats-btn" class="btn btn-small" type="button">Stats</button>
+    <button id="deal-btn" class="btn btn-small" type="button">Deal</button>
     <span>Score <b id="score">0</b></span>
     <span>Time <b id="time">0:00</b></span>
     <span>Best <b id="best">&mdash;</b></span>
+    <span>Deal <b id="deal-number">&mdash;</b></span>
     <span id="daily-tag" hidden>Daily <b id="daily-date"></b></span>
   </div>
 </header>
 <main id="board" class="board" aria-label="Klondike solitaire board"></main>
+<div id="deal-panel" class="win" hidden>
+  <div class="win-card">
+    <h2>Deal number</h2>
+    <form id="deal-form" class="deal-form">
+      <input id="deal-input" class="deal-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" autocomplete="off" placeholder="Deal number" aria-label="Deal number">
+      <button class="btn" type="submit">Deal</button>
+    </form>
+    <p class="deal-note">The same number always deals the same board.</p>
+    <div class="deal-recent" id="deal-recent"></div>
+    <button id="deal-close" class="btn" type="button">Close</button>
+  </div>
+</div>
 <div id="stats" class="win" hidden>
   <div class="win-card">
     <h2>Statistics</h2>
@@ -54,6 +68,7 @@
     <p>All 52 cards reached their foundations.</p>
     <p class="win-score"><b id="win-score">0</b> points</p>
     <p class="win-line">Time <b id="win-time">0:00</b> &middot; Best <b id="win-best">&mdash;</b></p>
+    <p class="win-line">Deal <b id="win-deal">&mdash;</b></p>
     <button id="win-new" class="btn" type="button">New Game</button>
   </div>
 </div>
