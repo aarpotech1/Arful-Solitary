@@ -23,12 +23,27 @@
   </div>
   <div class="info">
     <button id="difficulty" class="btn btn-small" type="button">Draw 1</button>
+    <button id="daily" class="btn btn-small" type="button">Daily</button>
+    <button id="stats-btn" class="btn btn-small" type="button">Stats</button>
     <span>Score <b id="score">0</b></span>
     <span>Time <b id="time">0:00</b></span>
     <span>Best <b id="best">&mdash;</b></span>
+    <span id="daily-tag" hidden>Daily <b id="daily-date"></b></span>
   </div>
 </header>
 <main id="board" class="board" aria-label="Klondike solitaire board"></main>
+<div id="stats" class="win" hidden>
+  <div class="win-card">
+    <h2>Statistics</h2>
+    <dl class="stats-grid">
+      <div><dt>Games played</dt><dd id="stat-played">0</dd></div>
+      <div><dt>Win rate</dt><dd id="stat-rate">0%</dd></div>
+      <div><dt>Current streak</dt><dd id="stat-streak">0</dd></div>
+      <div><dt>Best run</dt><dd id="stat-best">0</dd></div>
+    </dl>
+    <button id="stats-close" class="btn" type="button">Close</button>
+  </div>
+</div>
 <div id="win" class="win" hidden>
   <div class="win-card">
     <h2>Board cleared</h2>

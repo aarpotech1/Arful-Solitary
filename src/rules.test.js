@@ -3,7 +3,7 @@
 
 import {
   newGame, applyMove, isWon, createDeck, shuffle, mulberry32,
-  rankOf, isRed, isRun, scoreDelta, findHint, findAutoMove,
+  rankOf, isRed, isRun, scoreDelta, findHint, findAutoMove, dailySeed,
 } from './rules.js';
 
 const SPADE = r => r;
@@ -279,6 +279,17 @@ export function runTests() {
     findAutoMove(makeState({ stock: [card(CLUB(5), false)], tableau: [[card(SPADE(12))]] })).type === 'draw');
   check('auto-complete reports nothing left on a finished board',
     findAutoMove(makeState({ foundations: [0, 1, 2, 3].map(suit => Array.from({ length: 13 }, (_, r) => card(suit * 13 + r))) })) === null);
+
+  // --- Daily deal seed ---------------------------------------------------
+  const dayA = dailySeed(new Date(2025, 5, 14));
+  const dayA2 = dailySeed(new Date(2025, 5, 14, 23, 59));
+  const dayB = dailySeed(new Date(2025, 5, 15));
+  check('the daily seed is the same all day', dayA === dayA2 && dayA === 20250614);
+  check('a different day deals from a different seed', dayA !== dayB);
+  check('everyone on the same day gets the same deal',
+    JSON.stringify(newGame(dayA).tableau) === JSON.stringify(newGame(dayA2).tableau));
+  check('a daily deal still deals all 52 cards once',
+    [...newGame(dayA).stock, ...newGame(dayA).tableau.flat()].map(c => c.id).sort((x, y) => x - y).every((v, i) => v === i));
 
   return results;
 }

@@ -1,6 +1,6 @@
 import {
   newGame, applyMove, isWon, isRun, isRed, rankOf, suitOf,
-  scoreDelta, SCORE, findHint, findAutoMove,
+  scoreDelta, SCORE, findHint, findAutoMove, dailySeed,
   SUIT_SYMBOLS, RANK_LABELS,
 } from './rules.js';
 
@@ -15,6 +15,16 @@ const scoreEl = document.getElementById('score');
 const timeEl = document.getElementById('time');
 const bestEl = document.getElementById('best');
 const difficultyBtn = document.getElementById('difficulty');
+const dailyBtn = document.getElementById('daily');
+const statsBtn = document.getElementById('stats-btn');
+const statsPanel = document.getElementById('stats');
+const statsClose = document.getElementById('stats-close');
+const dailyTag = document.getElementById('daily-tag');
+const dailyDateEl = document.getElementById('daily-date');
+const statPlayed = document.getElementById('stat-played');
+const statRate = document.getElementById('stat-rate');
+const statStreak = document.getElementById('stat-streak');
+const statBest = document.getElementById('stat-best');
 const winScoreEl = document.getElementById('win-score');
 const winTimeEl = document.getElementById('win-time');
 const winBestEl = document.getElementById('win-best');
@@ -23,6 +33,7 @@ const CARD_RATIO = 1.45;
 const DRAG_THRESHOLD = 6;
 const TIME_PENALTY_STEP = 10; // one point lost per this many seconds played
 const STORE_KEY = 'arful-solitary.best.v1';
+const STATS_KEY = 'arful-solitary.stats.v1';
 
 let drawCount = 1;
 let state = newGame(undefined, drawCount);
@@ -34,6 +45,7 @@ let gesture = null;  // pointer gesture in progress
 let drag = null;     // active drag
 let geo = null;      // measured layout for the current state
 let winRecorded = false;
+let daily = null;    // Date of the daily deal being played, or null
 let hint = null;     // { move, cardIds, target } currently highlighted
 let autoTimer = null;
 let autoDraws = 0;
@@ -352,6 +364,63 @@ function updateStats() {
   timeEl.textContent = formatTime(elapsedNow());
   bestEl.textContent = describeBest(bestEntry());
   difficultyBtn.textContent = state.drawCount === 3 ? 'Draw 3' : 'Draw 1';
+  dailyBtn.classList.toggle('is-active', !!daily);
+  dailyTag.hidden = !daily;
+  if (daily) dailyDateEl.textContent = formatDailyLabel(daily);
+}
+
+function formatDailyLabel(date) {
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function loadWins() {
+  try {
+    const raw = localStorage.getItem(STATS_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (parsed && typeof parsed === 'object') {
+      return {
+        played: Number(parsed.played) || 0,
+        won: Number(parsed.won) || 0,
+        streak: Number(parsed.streak) || 0,
+        bestStreak: Number(parsed.bestStreak) || 0,
+      };
+    }
+  } catch (err) {
+    // storage unavailable: fall through to a clean record
+  }
+  return { played: 0, won: 0, streak: 0, bestStreak: 0 };
+}
+
+function saveWins(stats) {
+  try {
+    localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+  } catch (err) {
+    // storage unavailable: the tally just stays for this session
+  }
+}
+
+function recordResult(won) {
+  const stats = loadWins();
+  stats.played += 1;
+  if (won) {
+    stats.won += 1;
+    stats.streak += 1;
+    if (stats.streak > stats.bestStreak) stats.bestStreak = stats.streak;
+  } else {
+    stats.streak = 0;
+  }
+  saveWins(stats);
+  return stats;
+}
+
+function showWins() {
+  const stats = loadWins();
+  const rate = stats.played ? Math.round((stats.won / stats.played) * 100) : 0;
+  statPlayed.textContent = String(stats.played);
+  statRate.textContent = `${rate}%`;
+  statStreak.textContent = String(stats.streak);
+  statBest.textContent = String(stats.bestStreak);
+  statsPanel.hidden = false;
 }
 
 function startTimer() {
@@ -388,6 +457,7 @@ function checkWin() {
   if (entry.time == null || time < entry.time) entry.time = time;
   best[key] = entry;
   saveBest(best);
+  recordResult(true);
 
   winScoreEl.textContent = String(finalScore);
   winTimeEl.textContent = formatTime(time);
@@ -700,10 +770,13 @@ function onPointerUp(e) {
 
 // ------------------------------------------------------------------ boot ---
 
-function startNewGame(nextDrawCount = drawCount) {
+function startNewGame(nextDrawCount = drawCount, options = {}) {
   stopAuto();
+  // Leaving an unfinished game that had moves counts as a loss.
+  if (!winRecorded && cursor > 0) recordResult(false);
   drawCount = nextDrawCount === 3 ? 3 : 1;
-  state = newGame(undefined, drawCount);
+  state = newGame(options.seed, drawCount);
+  daily = options.daily || null;
   baseScore = 0;
   history = [{ state, score: 0 }];
   cursor = 0;
@@ -727,6 +800,12 @@ window.addEventListener('resize', () => render());
 document.getElementById('new-game').addEventListener('click', () => startNewGame());
 document.getElementById('win-new').addEventListener('click', () => startNewGame());
 difficultyBtn.addEventListener('click', () => startNewGame(drawCount === 3 ? 1 : 3));
+dailyBtn.addEventListener('click', () => {
+  const today = new Date();
+  startNewGame(drawCount, { seed: dailySeed(today), daily: today });
+});
+statsBtn.addEventListener('click', showWins);
+statsClose.addEventListener('click', () => { statsPanel.hidden = true; });
 undoBtn.addEventListener('click', () => stepHistory(-1));
 redoBtn.addEventListener('click', () => stepHistory(1));
 hintBtn.addEventListener('click', showHint);

@@ -36,6 +36,11 @@ export function shuffle(cards, rand) {
   return out;
 }
 
+// Seed for a calendar day, so every player of the daily deal gets the same board.
+export function dailySeed(date = new Date()) {
+  return date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+}
+
 export function newGame(seed = Date.now() >>> 0, drawCount = 1) {
   const s = seed >>> 0;
   const rand = mulberry32(s);
