@@ -58,7 +58,7 @@ function buildSlots() {
     if (key.startsWith('foundation-')) {
       const suit = Number(key.split('-')[1]);
       el.textContent = SUIT_SYMBOLS[suit];
-      el.style.color = isRed(suit * 13) ? 'rgba(230, 120, 150, 0.38)' : 'rgba(170, 190, 255, 0.32)';
+      el.style.color = isRed(suit * 13) ? 'rgba(255, 158, 196, 0.55)' : 'rgba(150, 216, 255, 0.5)';
     }
     board.appendChild(el);
     slotEls.set(key, el);
@@ -526,13 +526,29 @@ function targetAt(clientX, clientY) {
   return null;
 }
 
+function legalTargetsFor(info) {
+  const targets = [];
+  for (let i = 0; i < 4; i++) targets.push({ pile: 'foundation', index: i });
+  for (let i = 0; i < 7; i++) targets.push({ pile: 'tableau', index: i });
+  return targets.filter(target => {
+    const move = moveFor(info, target);
+    return !!move && !!applyMove(state, move);
+  });
+}
+
+function markDropTargets(info) {
+  for (const el of slotEls.values()) el.classList.remove('drop-ok', 'drop-hover');
+  for (const target of legalTargetsFor(info)) {
+    slotEls.get(slotKeyFor(target))?.classList.add('drop-ok');
+  }
+}
+
 function highlightTarget(target) {
-  for (const el of slotEls.values()) el.classList.remove('drop-ok');
+  for (const el of slotEls.values()) el.classList.remove('drop-hover');
   if (!target || !drag) return;
   const move = moveFor(drag.info, target);
   if (move && applyMove(state, move)) {
-    const key = target.pile === 'foundation' ? `foundation-${target.index}` : `tableau-${target.index}`;
-    slotEls.get(key)?.classList.add('drop-ok');
+    slotEls.get(slotKeyFor(target))?.classList.add('drop-hover');
   }
 }
 
@@ -576,6 +592,7 @@ function startDrag() {
     el.classList.add('dragging');
     el.style.zIndex = String(2000 + i);
   });
+  markDropTargets(gesture.info);
 }
 
 function moveDrag(e) {
@@ -606,7 +623,7 @@ function endDrag() {
       if (el) el.classList.remove('dragging');
     }
   }
-  for (const el of slotEls.values()) el.classList.remove('drop-ok');
+  for (const el of slotEls.values()) el.classList.remove('drop-ok', 'drop-hover');
   drag = null;
 }
 
