@@ -31,6 +31,7 @@ const dailyBtn = document.getElementById('daily');
 const statsBtn = document.getElementById('stats-btn');
 const statsPanel = document.getElementById('stats');
 const statsClose = document.getElementById('stats-close');
+const statsTabsEl = document.getElementById('stats-tabs');
 const dailyTag = document.getElementById('daily-tag');
 const dailyDateEl = document.getElementById('daily-date');
 const statPlayed = document.getElementById('stat-played');
@@ -94,6 +95,17 @@ let autoSteps = 0;
 let celebrated = false;
 let hintLabelTimer = null;
 let lastWin = null; // details of the game just won, for the share card
+let statsTab = 'all'; // which game the statistics panel is showing
+
+// One record per game type, plus the All tab that sums them.
+const STATS_TABS = [
+  { id: 'all', label: 'All' },
+  { id: 'klondike-1', label: 'Draw 1' },
+  { id: 'klondike-3', label: 'Draw 3' },
+  { id: 'spider-1', label: '1 suit' },
+  { id: 'spider-2', label: '2 suits' },
+  { id: 'spider-4', label: '4 suits' },
+];
 
 const timer = { elapsed: 0, startedAt: 0, running: false, id: null };
 
@@ -713,34 +725,56 @@ function renderCalendar() {
     : 'No daily deals played this month yet';
 }
 
+function statsKey() {
+  return mode === 'spider'
+    ? `spider-${state.suits}`
+    : `klondike-${state.drawCount === 3 ? 3 : 1}`;
+}
+
+function sanitizeGames(games) {
+  const out = {};
+  for (const [key, value] of Object.entries(games)) {
+    if (!value || typeof value !== 'object') continue;
+    out[key] = {
+      played: Math.max(0, Number(value.played) || 0),
+      won: Math.max(0, Number(value.won) || 0),
+      streak: Math.max(0, Number(value.streak) || 0),
+      bestStreak: Math.max(0, Number(value.bestStreak) || 0),
+    };
+  }
+  return out;
+}
+
 function loadWins() {
   try {
     const raw = localStorage.getItem(STATS_KEY);
     const parsed = raw ? JSON.parse(raw) : null;
     if (parsed && typeof parsed === 'object') {
-      return {
-        played: Number(parsed.played) || 0,
-        won: Number(parsed.won) || 0,
-        streak: Number(parsed.streak) || 0,
-        bestStreak: Number(parsed.bestStreak) || 0,
-      };
+      if (parsed.games && typeof parsed.games === 'object') {
+        return sanitizeGames(parsed.games);
+      }
+      // Upgrading the old single tally: it becomes the Klondike draw-1 record.
+      const legacy = sanitizeGames({ 'klondike-1': parsed })['klondike-1'];
+      return legacy ? { 'klondike-1': legacy } : {};
     }
   } catch (err) {
     // storage unavailable: fall through to a clean record
   }
-  return { played: 0, won: 0, streak: 0, bestStreak: 0 };
+  return {};
 }
 
-function saveWins(stats) {
+function saveWins(games) {
   try {
-    localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+    localStorage.setItem(STATS_KEY, JSON.stringify({ version: 2, games }));
   } catch (err) {
     // storage unavailable: the tally just stays for this session
   }
 }
 
 function recordResult(won) {
-  const stats = loadWins();
+  const games = loadWins();
+  const key = statsKey();
+  const stats = games[key] || { played: 0, won: 0, streak: 0, bestStreak: 0 };
   stats.played += 1;
   if (won) {
     stats.won += 1;
@@ -749,18 +783,54 @@ function recordResult(won) {
   } else {
     stats.streak = 0;
   }
-  saveWins(stats);
-  return stats;
+  games[key] = stats;
+  saveWins(games);
 }
 
 function showWins() {
-  const stats = loadWins();
+  renderStatsTabs();
+  updateStatsPanel();
+  statsPanel.hidden = false;
+}
+
+function renderStatsTabs() {
+  statsTabsEl.textContent = '';
+  for (const tab of STATS_TABS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'stats-tab';
+    btn.textContent = tab.label;
+    btn.dataset.tab = tab.id;
+    btn.addEventListener('click', () => {
+      statsTab = tab.id;
+      updateStatsPanel();
+    });
+    statsTabsEl.appendChild(btn);
+  }
+}
+
+function updateStatsPanel() {
+  const games = loadWins();
+  let stats;
+  if (statsTab === 'all') {
+    const perGame = STATS_TABS.map(tab => games[tab.id]).filter(Boolean);
+    stats = {
+      played: perGame.reduce((n, s) => n + s.played, 0),
+      won: perGame.reduce((n, s) => n + s.won, 0),
+      streak: perGame.reduce((n, s) => n + s.streak, 0),
+      bestStreak: perGame.reduce((n, s) => Math.max(n, s.bestStreak), 0),
+    };
+  } else {
+    stats = games[statsTab] || { played: 0, won: 0, streak: 0, bestStreak: 0 };
+  }
   const rate = stats.played ? Math.round((stats.won / stats.played) * 100) : 0;
   statPlayed.textContent = String(stats.played);
   statRate.textContent = `${rate}%`;
   statStreak.textContent = String(stats.streak);
   statBest.textContent = String(stats.bestStreak);
-  statsPanel.hidden = false;
+  for (const btn of statsTabsEl.children) {
+    btn.classList.toggle('is-active', btn.dataset.tab === statsTab);
+  }
 }
 
 function startTimer() {

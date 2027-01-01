@@ -538,6 +538,33 @@ body {
   margin-top: 4px;
 }
 
+.stats-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin: 0 0 14px;
+}
+
+.stats-tab {
+  padding: 5px 11px;
+  border: 1px solid rgba(var(--slot-rgb), 0.4);
+  border-radius: 999px;
+  background: rgba(10, 16, 34, 0.55);
+  color: #c7d4f2;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.stats-tab.is-active {
+  border-color: rgba(var(--accent-rgb), 0.6);
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.35);
+}
+
 .stats-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
