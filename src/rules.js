@@ -61,6 +61,12 @@ export function weekStart(date = new Date()) {
   return d;
 }
 
+// Seed for a calendar month (year * 100 + month number), so every player
+// gets the same monthly challenge board all month long.
+export function monthlySeed(date = new Date()) {
+  return date.getFullYear() * 100 + (date.getMonth() + 1);
+}
+
 export function newGame(seed = Date.now() >>> 0, drawCount = 1) {
   const s = seed >>> 0;
   const rand = mulberry32(s);

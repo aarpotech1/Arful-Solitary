@@ -1,6 +1,7 @@
 import {
   newGame, applyMove, isWon, isRun, isRed, rankOf, suitOf,
-  scoreDelta, SCORE, findHint, findAutoMove, dailySeed, weeklySeed, weekStart,
+  scoreDelta, SCORE, findHint, findAutoMove,
+  dailySeed, weeklySeed, weekStart, monthlySeed,
   SUIT_SYMBOLS, RANK_LABELS,
 } from './rules.js';
 import {
@@ -91,6 +92,10 @@ const weeklyView = document.getElementById('weekly-view');
 const weeklyCurrentEl = document.getElementById('weekly-current');
 const weeklyRateEl = document.getElementById('weekly-rate');
 const weekListEl = document.getElementById('week-list');
+const monthlyView = document.getElementById('monthly-view');
+const monthlyCurrentEl = document.getElementById('monthly-current');
+const monthlyRateEl = document.getElementById('monthly-rate');
+const monthListEl = document.getElementById('month-list');
 const GAP = 6;
 const CARD_RATIO = 1.45;
 const DRAG_THRESHOLD = 6;
@@ -102,6 +107,7 @@ const DEALS_KEY = 'arful-solitary.deals.v1';
 const DAILY_KEY = 'arful-solitary.daily.v1';
 const SAVE_KEY = 'arful-solitary.save.v1';
 const WEEK_KEY = 'arful-solitary.weekly.v1';
+const MONTH_KEY = 'arful-solitary.monthly.v1';
 const RECENT_DEALS_MAX = 6;
 
 let drawCount = 1;
@@ -120,6 +126,7 @@ let geo = null;      // measured layout for the current state
 let winRecorded = false;
 let daily = null;    // Date of the daily deal being played, or null
 let weekly = null;   // seed of the weekly challenge being played, or null
+let monthly = null;  // seed of the monthly challenge being played, or null
 let challengeTab = 'daily';
 let hint = null;     // { move, cardIds, target } currently highlighted
 let theme = loadTheme();
@@ -537,7 +544,7 @@ function updateStats() {
   } else {
     difficultyBtn.textContent = state.drawCount === 3 ? 'Draw 3' : 'Draw 1';
   }
-  const tagged = daily || weekly;
+  const tagged = daily || weekly || monthly;
   dailyBtn.classList.toggle('is-active', !!tagged && mode !== 'spider');
   dailyTag.hidden = mode === 'spider' || !tagged;
   if (daily) {
@@ -545,6 +552,9 @@ function updateStats() {
     dailyDateEl.textContent = formatDailyLabel(daily);
   } else if (weekly) {
     dailyKindEl.textContent = 'Weekly';
+    dailyDateEl.textContent = `#${state.seed}`;
+  } else if (monthly) {
+    dailyKindEl.textContent = 'Monthly';
     dailyDateEl.textContent = `#${state.seed}`;
   }
   dealNumberEl.textContent = String(state.seed);
@@ -677,6 +687,33 @@ function recordWeeklyResult(result) {
   saveWeeklyResults(results);
 }
 
+function loadMonthlyResults() {
+  try {
+    const raw = localStorage.getItem(MONTH_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (err) {
+    return {};
+  }
+}
+
+function saveMonthlyResults(results) {
+  try {
+    localStorage.setItem(MONTH_KEY, JSON.stringify(results));
+  } catch (err) {
+    // storage unavailable: the record just isn't kept
+  }
+}
+
+function recordMonthlyResult(result) {
+  if (!monthly) return;
+  const results = loadMonthlyResults();
+  const key = String(monthly);
+  if (results[key] === 'win' && result === 'loss') return; // a win stands
+  results[key] = result;
+  saveMonthlyResults(results);
+}
+
 // -------------------------------------------------------- save and resume ---
 
 // The unfinished game is kept after every move and undo, so closing or
@@ -692,6 +729,7 @@ function saveGame() {
       spiderSuits,
       daily: daily ? dayKey(daily) : null,
       weekly: weekly || null,
+      monthly: monthly || null,
       elapsed: timer.elapsed,
       cursor,
       history,
@@ -777,6 +815,9 @@ function restoreGame() {
   weekly = Number.isInteger(save.weekly) && save.weekly > 0 && save.weekly <= 999999999
     ? save.weekly
     : null;
+  monthly = Number.isInteger(save.monthly) && save.monthly > 0 && save.monthly <= 999999999
+    ? save.monthly
+    : null;
 
   history = entries;
   cursor = at;
@@ -791,15 +832,23 @@ function restoreGame() {
 function openDailyPanel() {
   renderChallengeTabs();
   if (challengeTab === 'weekly') renderWeekly();
+  else if (challengeTab === 'monthly') renderMonthly();
   else renderCalendar();
   dailyView.hidden = challengeTab !== 'daily';
   weeklyView.hidden = challengeTab !== 'weekly';
+  monthlyView.hidden = challengeTab !== 'monthly';
   dailyPanel.hidden = false;
 }
 
+const CHALLENGE_TABS = [
+  { id: 'daily', label: 'Daily' },
+  { id: 'weekly', label: 'Weekly' },
+  { id: 'monthly', label: 'Month' },
+];
+
 function renderChallengeTabs() {
   challengeTabsEl.textContent = '';
-  for (const tab of [{ id: 'daily', label: 'Daily' }, { id: 'weekly', label: 'Weekly' }]) {
+  for (const tab of CHALLENGE_TABS) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'stats-tab';
@@ -860,6 +909,49 @@ function formatWeekLabel(start) {
   end.setDate(end.getDate() + 6);
   const fmt = d => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   return `${fmt(start)} \u2013 ${fmt(end)}`;
+}
+
+function renderMonthly() {
+  const results = loadMonthlyResults();
+  const now = new Date();
+  const currentSeed = monthlySeed(now);
+  const currentResult = results[String(currentSeed)];
+  monthlyCurrentEl.textContent = now.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  monthlyRateEl.textContent = `Deal #${currentSeed} \u00b7 ${
+    currentResult === 'win' ? 'won' : currentResult === 'loss' ? 'lost' : 'not played yet'
+  }`;
+
+  monthListEl.textContent = '';
+  for (let i = 0; i < 6; i++) {
+    const month = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const seed = monthlySeed(month);
+    const result = results[String(seed)];
+
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'week-row'
+      + (result === 'win' ? ' is-win' : result === 'loss' ? ' is-loss' : '')
+      + (i === 0 ? ' is-current' : '');
+
+    const name = document.createElement('span');
+    name.className = 'week-name';
+    name.textContent = i === 0
+      ? `This month \u00b7 ${month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}`
+      : month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    const deal = document.createElement('span');
+    deal.className = 'week-deal';
+    deal.textContent = `#${seed}`;
+    const mark = document.createElement('span');
+    mark.className = 'week-mark';
+    mark.textContent = result === 'win' ? '\u2713' : result === 'loss' ? '\u2715' : '\u2014';
+
+    row.append(name, deal, mark);
+    row.addEventListener('click', () => {
+      dailyPanel.hidden = true;
+      startNewGame({ seed, monthly: seed });
+    });
+    monthListEl.appendChild(row);
+  }
 }
 
 function renderCalendar() {
@@ -1162,6 +1254,7 @@ function checkWin() {
   recordResult(true);
   if (daily) recordDailyResult(daily, 'win');
   if (weekly) recordWeeklyResult('win');
+  if (monthly) recordMonthlyResult('win');
 
   winTextEl.textContent = mode === 'spider'
     ? 'All eight runs cleared off the board.'
@@ -1856,6 +1949,7 @@ function startNewGame(options = {}) {
     recordResult(false);
     if (daily) recordDailyResult(daily, 'loss');
     if (weekly) recordWeeklyResult('loss');
+    if (monthly) recordMonthlyResult('loss');
   }
 
   const seed = options.seed != null
@@ -1876,6 +1970,7 @@ function startNewGame(options = {}) {
 
   daily = options.daily || null;
   weekly = options.weekly || null;
+  monthly = options.monthly || null;
   rememberDeal(state.seed);
   baseScore = 0;
   history = [{ state, score: 0 }];
@@ -1951,6 +2046,7 @@ modeBtn.addEventListener('click', () => {
   mode = mode === 'klondike' ? 'spider' : mode === 'spider' ? 'freecell' : 'klondike';
   daily = null;
   weekly = null;
+  monthly = null;
   startNewGame();
 });
 dailyBtn.addEventListener('click', openDailyPanel);

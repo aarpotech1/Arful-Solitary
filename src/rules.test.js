@@ -3,7 +3,8 @@
 
 import {
   newGame, applyMove, isWon, createDeck, shuffle, mulberry32,
-  rankOf, isRed, isRun, scoreDelta, findHint, findAutoMove, dailySeed, weeklySeed, weekStart,
+  rankOf, isRed, isRun, scoreDelta, findHint, findAutoMove,
+  dailySeed, weeklySeed, weekStart, monthlySeed,
 } from './rules.js';
 
 const SPADE = r => r;
@@ -305,6 +306,16 @@ export function runTests() {
     && weekStart(new Date(2025, 0, 12)).getDate() === 6);
   check('a weekly deal still deals all 52 cards once',
     [...newGame(weekMon).stock, ...newGame(weekMon).tableau.flat()].map(c => c.id).sort((x, y) => x - y).every((v, i) => v === i));
+
+  // --- Monthly challenge seed --------------------------------------------
+  const monthA = monthlySeed(new Date(2025, 6, 3));   // July 2025
+  const monthA2 = monthlySeed(new Date(2025, 6, 31)); // its last day
+  const monthB = monthlySeed(new Date(2025, 7, 1));   // August 2025
+  check('the monthly seed is the same all month', monthA === monthA2 && monthA === 202507);
+  check('a new month deals from a new seed', monthB === 202508 && monthB !== monthA);
+  check('the monthly seed is deterministic', monthA === monthlySeed(new Date(2025, 6, 15, 12, 0)));
+  check('a monthly deal still deals all 52 cards once',
+    [...newGame(monthA).stock, ...newGame(monthA).tableau.flat()].map(c => c.id).sort((x, y) => x - y).every((v, i) => v === i));
 
   return results;
 }
