@@ -690,6 +690,55 @@ body {
   box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.35);
 }
 
+.badges {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 16px 0 18px;
+}
+
+.badge {
+  padding: 10px 12px;
+  border: 1px solid rgba(var(--accent-rgb), 0.45);
+  border-radius: 14px;
+  background: rgba(var(--fill-rgb), 0.16);
+  text-align: left;
+  box-shadow: 0 0 16px rgba(var(--accent-rgb), 0.18);
+}
+
+.badge-name {
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #eaf2ff;
+}
+
+.badge-line {
+  margin: 0 0 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #c9d6f5;
+}
+
+.badge-state {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgb(var(--accent-rgb));
+}
+
+.badge.is-locked {
+  border-color: rgba(var(--slot-rgb), 0.25);
+  background: rgba(10, 16, 34, 0.5);
+  box-shadow: none;
+  opacity: 0.72;
+}
+
+.badge.is-locked .badge-name { color: #b9c6e6; }
+.badge.is-locked .badge-state { color: rgba(190, 210, 255, 0.55); }
+
 .stats-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -820,7 +820,94 @@ function recordResult(won) {
 function showWins() {
   renderStatsTabs();
   updateStatsPanel();
+  renderBadges();
   statsPanel.hidden = false;
+}
+
+// ------------------------------------------------------------- badges ------
+
+// Milestone badges. Each one is derived from what is already stored locally
+// (per-type stats, best times, the daily archive), so the earned/locked state
+// survives reloads and stays true for wins made before it existed.
+const BADGES = [
+  {
+    id: 'first-win',
+    name: 'First win',
+    line: 'Clear your first board.',
+    earned: ({ totalWon }) => totalWon >= 1,
+  },
+  {
+    id: 'ten-wins',
+    name: 'Ten wins',
+    line: 'Clear ten boards in total.',
+    earned: ({ totalWon }) => totalWon >= 10,
+  },
+  {
+    id: 'streak-five',
+    name: 'Five in a row',
+    line: 'Win five games back to back.',
+    earned: ({ bestStreak }) => bestStreak >= 5,
+  },
+  {
+    id: 'daily-week',
+    name: 'Daily week',
+    line: 'Win seven daily deals.',
+    earned: ({ dailyWins }) => dailyWins >= 7,
+  },
+  {
+    id: 'all-types',
+    name: 'Full sweep',
+    line: 'Win at least once in every game type.',
+    earned: ({ allTypes }) => allTypes,
+  },
+  {
+    id: 'quick-klondike',
+    name: 'Under three minutes',
+    line: 'Win a Klondike game in under 3:00.',
+    earned: ({ quickKlondike }) => quickKlondike,
+  },
+];
+
+function badgeFacts() {
+  const games = loadWins();
+  const best = loadBest();
+  const daily = loadDailyResults();
+
+  const perType = STATS_TABS.filter(tab => tab.id !== 'all');
+  const totalWon = perType.reduce((n, tab) => n + (games[tab.id]?.won || 0), 0);
+  const bestStreak = perType.reduce((n, tab) => Math.max(n, games[tab.id]?.bestStreak || 0), 0);
+  const dailyWins = Object.values(daily).filter(result => result === 'win').length;
+  const allTypes = perType.every(tab => (games[tab.id]?.won || 0) >= 1);
+  const quickKlondike = ['1', '3'].some(key => {
+    const entry = best[key];
+    return entry && entry.time != null && entry.time < 3 * 60 * 1000;
+  });
+
+  return { totalWon, bestStreak, dailyWins, allTypes, quickKlondike };
+}
+
+function renderBadges() {
+  const facts = badgeFacts();
+  const badgesEl = document.getElementById('badges');
+  badgesEl.textContent = '';
+  for (const badge of BADGES) {
+    const earned = !!badge.earned(facts);
+    const el = document.createElement('div');
+    el.className = earned ? 'badge' : 'badge is-locked';
+
+    const name = document.createElement('p');
+    name.className = 'badge-name';
+    name.textContent = badge.name;
+    const line = document.createElement('p');
+    line.className = 'badge-line';
+    line.textContent = badge.line;
+    const state = document.createElement('span');
+    state.className = 'badge-state';
+    state.textContent = earned ? 'Earned' : 'Locked';
+
+    el.append(name, line, state);
+    badgesEl.appendChild(el);
+  }
 }
 
 function renderStatsTabs() {
