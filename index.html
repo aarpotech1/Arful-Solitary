@@ -12,7 +12,10 @@
 <header class="hud">
   <div class="hud-row">
     <h1 class="brand">Arful Solitary</h1>
-    <button id="new-game" class="btn" type="button">New Game</button>
+    <div class="hud-actions">
+      <button id="sound" class="btn btn-small" type="button" aria-pressed="true">Sound</button>
+      <button id="new-game" class="btn" type="button">New Game</button>
+    </div>
   </div>
   <div class="bar">
     <button id="undo" class="btn btn-small" type="button" disabled>Undo</button>
@@ -45,6 +48,7 @@
   </div>
 </div>
 <div id="win" class="win" hidden>
+  <canvas id="sparkle" class="sparkle" aria-hidden="true"></canvas>
   <div class="win-card">
     <h2>Board cleared</h2>
     <p>All 52 cards reached their foundations.</p>

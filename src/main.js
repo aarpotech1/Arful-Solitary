@@ -3,6 +3,11 @@ import {
   scoreDelta, SCORE, findHint, findAutoMove, dailySeed,
   SUIT_SYMBOLS, RANK_LABELS,
 } from './rules.js';
+import {
+  playSlide, playThud, playChime, playBuzz, playWin,
+  soundEnabled, setSoundEnabled, unlockAudio,
+} from './audio.js';
+import { celebrate } from './sparkle.js';
 
 const board = document.getElementById('board');
 const winOverlay = document.getElementById('win');
@@ -28,6 +33,8 @@ const statBest = document.getElementById('stat-best');
 const winScoreEl = document.getElementById('win-score');
 const winTimeEl = document.getElementById('win-time');
 const winBestEl = document.getElementById('win-best');
+const sparkleCanvas = document.getElementById('sparkle');
+const soundBtn = document.getElementById('sound');
 const GAP = 6;
 const CARD_RATIO = 1.45;
 const DRAG_THRESHOLD = 6;
@@ -49,6 +56,7 @@ let daily = null;    // Date of the daily deal being played, or null
 let hint = null;     // { move, cardIds, target } currently highlighted
 let autoTimer = null;
 let autoDraws = 0;
+let celebrated = false;
 let hintLabelTimer = null;
 
 const timer = { elapsed: 0, startedAt: 0, running: false, id: null };
@@ -218,14 +226,29 @@ function render() {
   }
 
   const autoRunning = !!autoTimer;
-  winOverlay.hidden = !isWon(state);
+  const won = isWon(state);
+  winOverlay.hidden = !won;
+  if (won && !celebrated) {
+    celebrated = true;
+    celebrate(sparkleCanvas);
+  } else if (!won) {
+    celebrated = false;
+  }
   undoBtn.disabled = autoRunning || cursor === 0;
   redoBtn.disabled = autoRunning || cursor >= history.length - 1;
   hintBtn.disabled = autoRunning;
   autoBtn.hidden = !autoCompleteAvailable();
   autoBtn.disabled = autoRunning;
   movesEl.textContent = String(cursor);
+  updateSoundButton();
   updateStats();
+}
+
+function updateSoundButton() {
+  const on = soundEnabled();
+  soundBtn.textContent = on ? 'Sound' : 'Muted';
+  soundBtn.classList.toggle('is-off', !on);
+  soundBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
 }
 
 function slotKeyFor(target) {
@@ -462,6 +485,29 @@ function checkWin() {
   winScoreEl.textContent = String(finalScore);
   winTimeEl.textContent = formatTime(time);
   winBestEl.textContent = describeBest(entry);
+  playWin();
+}
+
+function tableauFaceUpCount(s) {
+  let count = 0;
+  for (const column of s.tableau) {
+    for (const card of column) if (card.faceUp) count++;
+  }
+  return count;
+}
+
+function playMoveSound(before, after, move) {
+  if (!move) return;
+  const toFoundation = move.type === 'wasteToFoundation' || move.type === 'tableauToFoundation';
+  const flipped = tableauFaceUpCount(after) > tableauFaceUpCount(before);
+  if (toFoundation) {
+    playThud();
+    if (flipped) setTimeout(playChime, 95);
+  } else if (flipped) {
+    playChime();
+  } else {
+    playSlide();
+  }
 }
 
 // ----------------------------------------------------------- hint / auto ---
@@ -514,7 +560,7 @@ function autoStep() {
     render();
     return;
   }
-  commit(next, scoreDelta(state, next, move));
+  commit(next, scoreDelta(state, next, move), move);
   if (isWon(next) || !findAutoMove(next)) {
     stopAuto();
     render();
@@ -533,7 +579,8 @@ function startAutoComplete() {
 
 // --------------------------------------------------------------- history ---
 
-function commit(next, delta = 0) {
+function commit(next, delta = 0, move = null) {
+  const before = state;
   baseScore = Math.max(0, baseScore + delta);
   history = history.slice(0, cursor + 1);
   history.push({ state: next, score: baseScore });
@@ -541,6 +588,7 @@ function commit(next, delta = 0) {
   state = next;
   selected = null;
   hint = null;
+  playMoveSound(before, next, move);
   startTimer();
   checkWin();
   render();
@@ -549,7 +597,7 @@ function commit(next, delta = 0) {
 function attemptMove(move) {
   const next = applyMove(state, move);
   if (!next) return false;
-  commit(next, scoreDelta(state, next, move));
+  commit(next, scoreDelta(state, next, move), move);
   return true;
 }
 
@@ -757,10 +805,11 @@ function onPointerUp(e) {
     if (move) {
       const next = applyMove(state, move);
       if (next) {
-        commit(next, scoreDelta(state, next, move));
+        commit(next, scoreDelta(state, next, move), move);
         return;
       }
     }
+    if (target) playBuzz();
     render(); // illegal or missed drop: snap back to the legal layout
     return;
   }
@@ -792,6 +841,11 @@ function startNewGame(nextDrawCount = drawCount, options = {}) {
 }
 
 buildSlots();
+document.addEventListener('pointerdown', unlockAudio);
+soundBtn.addEventListener('click', () => {
+  setSoundEnabled(!soundEnabled());
+  updateSoundButton();
+});
 board.addEventListener('pointerdown', onPointerDown);
 window.addEventListener('pointermove', onPointerMove);
 window.addEventListener('pointerup', onPointerUp);
