@@ -219,6 +219,58 @@ body {
   50% { opacity: 0.68; }
 }
 
+/* --------------------------------------------------------------- spider --- */
+
+.spider-complete {
+  border-style: solid;
+  border-color: rgba(140, 176, 255, 0.18);
+  background: rgba(8, 13, 34, 0.32);
+}
+
+.spider-complete.has-run {
+  border-color: rgba(126, 224, 255, 0.6);
+  box-shadow:
+    0 0 16px rgba(126, 224, 255, 0.35),
+    inset 0 0 14px rgba(126, 224, 255, 0.18);
+}
+
+.spider-count {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #9fb0dd;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.spider-col {
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  font-size: 0;
+  border-radius: 8px;
+}
+
+.spider-col.drop-ok {
+  border-color: rgba(126, 224, 255, 0.5);
+  box-shadow:
+    0 0 16px rgba(126, 224, 255, 0.26),
+    inset 0 0 18px rgba(126, 224, 255, 0.1);
+  opacity: 1;
+  animation: halo 1.7s ease-in-out infinite;
+}
+
+.spider-col.drop-hover {
+  border-color: #b3f2ff;
+  box-shadow:
+    0 0 24px rgba(126, 224, 255, 0.55),
+    inset 0 0 22px rgba(126, 224, 255, 0.18);
+}
+
 /* ---------------------------------------------------------------- cards --- */
 
 .card {
@@ -227,6 +279,7 @@ body {
   left: 0;
   width: 60px;
   height: 87px;
+  font-size: 14px;
   transition: transform 0.18s ease;
   will-change: transform;
   touch-action: none;
@@ -306,7 +359,7 @@ body {
   align-items: center;
   align-self: flex-start;
   font-weight: 700;
-  font-size: 14px;
+  font-size: 1em;
   line-height: 1;
 }
 
@@ -317,7 +370,7 @@ body {
 
 .corner i {
   font-style: normal;
-  font-size: 12px;
+  font-size: 0.85em;
 }
 
 .pip {
@@ -326,7 +379,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 28px;
+  font-size: 2em;
   opacity: 0.95;
   text-shadow:
     0 0 8px currentColor,

@@ -8,9 +8,15 @@ import {
   soundEnabled, setSoundEnabled, unlockAudio,
 } from './audio.js';
 import { celebrate } from './sparkle.js';
+import { createCardEl } from './cards.js';
+import * as spiderRules from './spider-rules.js';
+import { createSpiderBoard } from './spider-ui.js';
 
 const board = document.getElementById('board');
+const spiderBoardEl = document.getElementById('spider-board');
 const winOverlay = document.getElementById('win');
+const winTextEl = document.getElementById('win-text');
+const modeBtn = document.getElementById('mode-btn');
 const undoBtn = document.getElementById('undo');
 const redoBtn = document.getElementById('redo');
 const hintBtn = document.getElementById('hint');
@@ -53,6 +59,9 @@ const DEALS_KEY = 'arful-solitary.deals.v1';
 const RECENT_DEALS_MAX = 6;
 
 let drawCount = 1;
+let spiderSuits = 1;
+let mode = 'klondike'; // 'klondike' or 'spider'
+let spiderBoard = null;
 let state = newGame(undefined, drawCount);
 let baseScore = 0; // points from moves and undo penalties, before the time penalty
 let history = [{ state, score: 0 }]; // every legal snapshot, current one at cursor
@@ -70,6 +79,12 @@ let celebrated = false;
 let hintLabelTimer = null;
 
 const timer = { elapsed: 0, startedAt: 0, running: false, id: null };
+
+const klondikeRules = { newGame, applyMove, scoreDelta, isWon };
+
+function activeRules() {
+  return mode === 'spider' ? spiderRules : klondikeRules;
+}
 
 const cardEls = new Map(); // card id -> element
 const slotEls = new Map(); // slot key -> element
@@ -106,28 +121,6 @@ function pileRect(key) {
 }
 
 // ---------------------------------------------------------------- cards ---
-
-function makeCardEl(card) {
-  const el = document.createElement('div');
-  el.className = 'card';
-  el.dataset.card = String(card.id);
-  const suit = suitOf(card.id);
-  const rank = RANK_LABELS[rankOf(card.id)];
-  const symbol = SUIT_SYMBOLS[suit];
-  const red = isRed(card.id) ? 'red' : 'black';
-
-  const inner = document.createElement('div');
-  inner.className = 'card-inner';
-  inner.innerHTML = `
-    <div class="card-face ${red}">
-      <span class="corner top">${rank}<i>${symbol}</i></span>
-      <span class="pip">${symbol}</span>
-      <span class="corner bottom">${rank}<i>${symbol}</i></span>
-    </div>
-    <div class="card-back"></div>`;
-  el.appendChild(inner);
-  return el;
-}
 
 function allCards() {
   return [...state.stock, ...state.waste, ...state.foundations.flat(), ...state.tableau.flat()];
@@ -193,6 +186,20 @@ function updateSelectionClasses() {
 }
 
 function render() {
+  // Show the active board before measuring it, so the layout sees real sizes.
+  const spiderMode = mode === 'spider';
+  board.hidden = spiderMode;
+  spiderBoardEl.hidden = !spiderMode;
+
+  if (spiderMode) {
+    if (spiderBoard) spiderBoard.render(state);
+  } else {
+    renderKlondike();
+  }
+  updateHud();
+}
+
+function renderKlondike() {
   const cards = allCards();
   const present = new Set(cards.map(card => card.id));
 
@@ -204,7 +211,7 @@ function render() {
   }
   for (const card of cards) {
     if (!cardEls.has(card.id)) {
-      const el = makeCardEl(card);
+      const el = createCardEl(card);
       cardEls.set(card.id, el);
       board.appendChild(el);
     }
@@ -213,12 +220,15 @@ function render() {
   measure();
 
   const hintIds = hint ? new Set(hint.cardIds) : null;
+  const cardFont = Math.round(geo.cw * 0.24);
+  const slotFont = Math.round(geo.cw * 0.4);
 
   for (const card of cards) {
     const el = cardEls.get(card.id);
     const p = geo.positions.get(card.id);
     el.style.width = `${geo.cw}px`;
     el.style.height = `${geo.ch}px`;
+    el.style.fontSize = `${cardFont}px`;
     el.style.transform = `translate3d(${p.x}px, ${p.y}px, 0)`;
     el.style.zIndex = String(p.z);
     el.classList.toggle('face-down', !card.faceUp);
@@ -231,12 +241,16 @@ function render() {
     const r = pileRect(key);
     el.style.width = `${geo.cw}px`;
     el.style.height = `${geo.ch}px`;
+    el.style.fontSize = `${slotFont}px`;
     el.style.transform = `translate3d(${r.x}px, ${r.y}px, 0)`;
     el.classList.toggle('hint-target', hintSlot === key);
   }
+}
 
+function updateHud() {
   const autoRunning = !!autoTimer;
-  const won = isWon(state);
+  const spiderMode = mode === 'spider';
+  const won = activeRules().isWon(state);
   winOverlay.hidden = !won;
   if (won && !celebrated) {
     celebrated = true;
@@ -244,11 +258,20 @@ function render() {
   } else if (!won) {
     celebrated = false;
   }
+
+  board.hidden = spiderMode;
+  spiderBoardEl.hidden = !spiderMode;
+
   undoBtn.disabled = autoRunning || cursor === 0;
   redoBtn.disabled = autoRunning || cursor >= history.length - 1;
+  hintBtn.hidden = spiderMode;
   hintBtn.disabled = autoRunning;
-  autoBtn.hidden = !autoCompleteAvailable();
+  autoBtn.hidden = spiderMode || !autoCompleteAvailable();
   autoBtn.disabled = autoRunning;
+  dailyBtn.hidden = spiderMode;
+  dealBtn.hidden = spiderMode;
+  dailyTag.hidden = spiderMode || !daily;
+  modeBtn.textContent = spiderMode ? 'Klondike' : 'Spider';
   movesEl.textContent = String(cursor);
   updateSoundButton();
   updateStats();
@@ -385,7 +408,7 @@ function saveBest(all) {
 }
 
 function bestEntry() {
-  return loadBest()[String(state.drawCount)] || null;
+  return loadBest()[bestKey()] || null;
 }
 
 function describeBest(entry) {
@@ -396,9 +419,13 @@ function updateStats() {
   scoreEl.textContent = String(liveScore());
   timeEl.textContent = formatTime(elapsedNow());
   bestEl.textContent = describeBest(bestEntry());
-  difficultyBtn.textContent = state.drawCount === 3 ? 'Draw 3' : 'Draw 1';
-  dailyBtn.classList.toggle('is-active', !!daily);
-  dailyTag.hidden = !daily;
+  if (mode === 'spider') {
+    difficultyBtn.textContent = state.suits > 1 ? `${state.suits} suits` : '1 suit';
+  } else {
+    difficultyBtn.textContent = state.drawCount === 3 ? 'Draw 3' : 'Draw 1';
+  }
+  dailyBtn.classList.toggle('is-active', !!daily && mode !== 'spider');
+  dailyTag.hidden = mode === 'spider' || !daily;
   if (daily) dailyDateEl.textContent = formatDailyLabel(daily);
   dealNumberEl.textContent = String(state.seed);
 }
@@ -463,7 +490,7 @@ function dealNumber(value) {
   if (!/^\d{1,10}$/.test(text)) return false;
   const seed = Number(text) >>> 0;
   closeDealPanel();
-  startNewGame(drawCount, { seed });
+  startNewGame({ seed });
   return true;
 }
 
@@ -518,7 +545,7 @@ function showWins() {
 }
 
 function startTimer() {
-  if (timer.running || isWon(state)) return;
+  if (timer.running || activeRules().isWon(state)) return;
   timer.running = true;
   timer.startedAt = Date.now() - timer.elapsed;
   timer.id = setInterval(updateStats, 250);
@@ -537,15 +564,19 @@ function resetTimer() {
   timer.elapsed = 0;
 }
 
+function bestKey() {
+  return mode === 'spider' ? `spider-${state.suits}` : String(state.drawCount);
+}
+
 function checkWin() {
-  if (winRecorded || !isWon(state)) return;
+  if (winRecorded || !activeRules().isWon(state)) return;
   winRecorded = true;
   stopTimer();
 
   const time = elapsedNow();
   const finalScore = liveScore();
   const best = loadBest();
-  const key = String(state.drawCount);
+  const key = bestKey();
   const entry = best[key] || { score: 0, time: null };
   if (finalScore > entry.score) entry.score = finalScore;
   if (entry.time == null || time < entry.time) entry.time = time;
@@ -553,6 +584,9 @@ function checkWin() {
   saveBest(best);
   recordResult(true);
 
+  winTextEl.textContent = mode === 'spider'
+    ? 'All eight runs cleared off the board.'
+    : 'All 52 cards reached their foundations.';
   winScoreEl.textContent = String(finalScore);
   winTimeEl.textContent = formatTime(time);
   winBestEl.textContent = describeBest(entry);
@@ -570,7 +604,10 @@ function tableauFaceUpCount(s) {
 
 function playMoveSound(before, after, move) {
   if (!move) return;
-  const toFoundation = move.type === 'wasteToFoundation' || move.type === 'tableauToFoundation';
+  const completed = mode === 'spider'
+    && after.foundations.length > before.foundations.length;
+  const toFoundation = completed
+    || move.type === 'wasteToFoundation' || move.type === 'tableauToFoundation';
   const flipped = tableauFaceUpCount(after) > tableauFaceUpCount(before);
   if (toFoundation) {
     playThud();
@@ -667,9 +704,10 @@ function commit(next, delta = 0, move = null) {
 }
 
 function attemptMove(move) {
-  const next = applyMove(state, move);
+  const rules = activeRules();
+  const next = rules.applyMove(state, move);
   if (!next) return false;
-  commit(next, scoreDelta(state, next, move), move);
+  commit(next, rules.scoreDelta(state, next, move), move);
   return true;
 }
 
@@ -687,7 +725,8 @@ function stepHistory(delta) {
   selected = null;
   gesture = null;
   hint = null;
-  if (isWon(state)) checkWin();
+  if (spiderBoard) spiderBoard.clearSelection();
+  if (activeRules().isWon(state)) checkWin();
   render();
 }
 
@@ -891,15 +930,24 @@ function onPointerUp(e) {
 
 // ------------------------------------------------------------------ boot ---
 
-function startNewGame(nextDrawCount = drawCount, options = {}) {
+function startNewGame(options = {}) {
   stopAuto();
   // Leaving an unfinished game that had moves counts as a loss.
   if (!winRecorded && cursor > 0) recordResult(false);
-  drawCount = nextDrawCount === 3 ? 3 : 1;
+
   const seed = options.seed != null
     ? Number(options.seed) >>> 0
     : 1 + Math.floor(Math.random() * 999999999);
-  state = newGame(seed, drawCount);
+
+  if (mode === 'spider') {
+    if (options.suits) spiderSuits = options.suits === 4 ? 4 : options.suits === 2 ? 2 : 1;
+    if (options.drawCount) drawCount = options.drawCount === 3 ? 3 : 1;
+    state = spiderRules.newGame(seed, spiderSuits);
+  } else {
+    if (options.drawCount) drawCount = options.drawCount === 3 ? 3 : 1;
+    state = newGame(seed, drawCount);
+  }
+
   daily = options.daily || null;
   rememberDeal(state.seed);
   baseScore = 0;
@@ -913,10 +961,17 @@ function startNewGame(nextDrawCount = drawCount, options = {}) {
   resetTimer();
   for (const el of cardEls.values()) el.remove();
   cardEls.clear();
+  if (spiderBoard) spiderBoard.reset();
   render();
 }
 
 buildSlots();
+spiderBoard = createSpiderBoard(spiderBoardEl, {
+  getState: () => (mode === 'spider' ? state : null),
+  onMove: (move) => attemptMove(move),
+  onIllegalDrop: () => playBuzz(),
+  refresh: () => render(),
+});
 document.addEventListener('pointerdown', unlockAudio);
 soundBtn.addEventListener('click', () => {
   setSoundEnabled(!soundEnabled());
@@ -929,10 +984,21 @@ window.addEventListener('pointercancel', onPointerUp);
 window.addEventListener('resize', () => render());
 document.getElementById('new-game').addEventListener('click', () => startNewGame());
 document.getElementById('win-new').addEventListener('click', () => startNewGame());
-difficultyBtn.addEventListener('click', () => startNewGame(drawCount === 3 ? 1 : 3));
+difficultyBtn.addEventListener('click', () => {
+  if (mode === 'spider') {
+    startNewGame({ suits: spiderSuits === 1 ? 2 : spiderSuits === 2 ? 4 : 1 });
+  } else {
+    startNewGame({ drawCount: drawCount === 3 ? 1 : 3 });
+  }
+});
+modeBtn.addEventListener('click', () => {
+  mode = mode === 'spider' ? 'klondike' : 'spider';
+  daily = null;
+  startNewGame();
+});
 dailyBtn.addEventListener('click', () => {
   const today = new Date();
-  startNewGame(drawCount, { seed: dailySeed(today), daily: today });
+  startNewGame({ seed: dailySeed(today), daily: today });
 });
 statsBtn.addEventListener('click', showWins);
 statsClose.addEventListener('click', () => { statsPanel.hidden = true; });

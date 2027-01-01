@@ -17,10 +17,11 @@
 <div id="out">Running…</div>
 <script type="module">
 import { runTests } from './src/rules.test.js';
+import { runSpiderTests } from './src/spider.test.js';
 
 const out = document.getElementById('out');
 try {
-  const results = runTests();
+  const results = [...runTests(), ...runSpiderTests()];
   const passed = results.filter(r => r.pass).length;
   out.innerHTML = results
     .map(r => `<div class="${r.pass ? 'pass' : 'fail'}">${r.pass ? 'PASS' : 'FAIL'} — ${r.name}${r.detail ? ' — ' + r.detail : ''}</div>`)
