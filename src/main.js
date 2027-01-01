@@ -104,6 +104,9 @@ const monthlyView = document.getElementById('monthly-view');
 const monthlyCurrentEl = document.getElementById('monthly-current');
 const monthlyRateEl = document.getElementById('monthly-rate');
 const monthListEl = document.getElementById('month-list');
+const curatedView = document.getElementById('curated-view');
+const curatedRateEl = document.getElementById('curated-rate');
+const curatedListEl = document.getElementById('curated-list');
 const GAP = 6;
 const CARD_RATIO = 1.45;
 const DRAG_THRESHOLD = 6;
@@ -116,6 +119,7 @@ const DAILY_KEY = 'arful-solitary.daily.v1';
 const SAVE_KEY = 'arful-solitary.save.v1';
 const WEEK_KEY = 'arful-solitary.weekly.v1';
 const MONTH_KEY = 'arful-solitary.monthly.v1';
+const CURATED_KEY = 'arful-solitary.curated.v1';
 const RECENT_DEALS_MAX = 6;
 
 let drawCount = 1;
@@ -135,7 +139,26 @@ let winRecorded = false;
 let daily = null;    // Date of the daily deal being played, or null
 let weekly = null;   // seed of the weekly challenge being played, or null
 let monthly = null;  // seed of the monthly challenge being played, or null
+let curated = null;  // record key of the curated deal being played, or null
 let challengeTab = 'daily';
+
+// Hand-picked deals across the three game types, from gentle warm-ups to
+// long grinds. Every seed is unique, so a record key is just the game and
+// the number.
+const CURATED_DEALS = [
+  { key: 'klondike-42', seed: 42, game: 'klondike', draw: 1, tag: 'easy', note: 'A quiet draw-1 warm-up to find your rhythm.' },
+  { key: 'klondike-777', seed: 777, game: 'klondike', draw: 1, tag: 'medium', note: 'Draw 1 with pace: the clock penalty bites if you dawdle.' },
+  { key: 'klondike-3141', seed: 3141, game: 'klondike', draw: 3, tag: 'medium', note: 'Draw 3 where the order of the waste decides everything.' },
+  { key: 'klondike-20250101', seed: 20250101, game: 'klondike', draw: 3, tag: 'hard', note: 'A stubborn draw-3 board — expect to dig for buried aces.' },
+  { key: 'klondike-123456789', seed: 123456789, game: 'klondike', draw: 3, tag: 'hard', note: 'The marathon: a deep draw-3 board for a long session.' },
+  { key: 'spider-111', seed: 111, game: 'spider', suits: 1, tag: 'easy', note: 'One-suit Spider: pure sequencing, no colour traps.' },
+  { key: 'spider-1234', seed: 1234, game: 'spider', suits: 1, tag: 'medium', note: 'The classic first Spider board, five deals in reserve.' },
+  { key: 'spider-90210', seed: 90210, game: 'spider', suits: 2, tag: 'medium', note: 'Two suits — every run you build is half the suit you need.' },
+  { key: 'spider-55555', seed: 55555, game: 'spider', suits: 4, tag: 'hard', note: 'Full four-suit Spider for the long haul.' },
+  { key: 'freecell-1000', seed: 1000, game: 'freecell', tag: 'easy', note: 'A FreeCell to learn the cells on.' },
+  { key: 'freecell-2024', seed: 2024, game: 'freecell', tag: 'medium', note: 'FreeCell that rewards parking discipline.' },
+  { key: 'freecell-8675309', seed: 8675309, game: 'freecell', tag: 'hard', note: 'A crowded FreeCell — plan the empties before you spend them.' },
+];
 let hint = null;     // { move, cardIds, target } currently highlighted
 let theme = loadTheme();
 let autoTimer = null;
@@ -743,6 +766,32 @@ function recordMonthlyResult(result) {
   saveMonthlyResults(results);
 }
 
+function loadCuratedResults() {
+  try {
+    const raw = localStorage.getItem(CURATED_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (err) {
+    return {};
+  }
+}
+
+function saveCuratedResults(results) {
+  try {
+    localStorage.setItem(CURATED_KEY, JSON.stringify(results));
+  } catch (err) {
+    // storage unavailable: the record just isn't kept
+  }
+}
+
+function recordCuratedResult(result) {
+  if (!curated) return;
+  const results = loadCuratedResults();
+  if (results[curated] === 'win' && result === 'loss') return; // a win stands
+  results[curated] = result;
+  saveCuratedResults(results);
+}
+
 // -------------------------------------------------------- save and resume ---
 
 // The unfinished game is kept after every move and undo, so closing or
@@ -759,6 +808,7 @@ function saveGame() {
       daily: daily ? dayKey(daily) : null,
       weekly: weekly || null,
       monthly: monthly || null,
+      curated: curated || null,
       elapsed: timer.elapsed,
       cursor,
       history,
@@ -847,6 +897,7 @@ function restoreGame() {
   monthly = Number.isInteger(save.monthly) && save.monthly > 0 && save.monthly <= 999999999
     ? save.monthly
     : null;
+  curated = typeof save.curated === 'string' && save.curated.length <= 64 ? save.curated : null;
 
   history = entries;
   cursor = at;
@@ -862,10 +913,12 @@ function openDailyPanel() {
   renderChallengeTabs();
   if (challengeTab === 'weekly') renderWeekly();
   else if (challengeTab === 'monthly') renderMonthly();
+  else if (challengeTab === 'curated') renderCurated();
   else renderCalendar();
   dailyView.hidden = challengeTab !== 'daily';
   weeklyView.hidden = challengeTab !== 'weekly';
   monthlyView.hidden = challengeTab !== 'monthly';
+  curatedView.hidden = challengeTab !== 'curated';
   dailyPanel.hidden = false;
 }
 
@@ -873,6 +926,7 @@ const CHALLENGE_TABS = [
   { id: 'daily', label: 'Daily' },
   { id: 'weekly', label: 'Weekly' },
   { id: 'monthly', label: 'Month' },
+  { id: 'curated', label: 'Deals' },
 ];
 
 function renderChallengeTabs() {
@@ -938,6 +992,67 @@ function formatWeekLabel(start) {
   end.setDate(end.getDate() + 6);
   const fmt = d => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   return `${fmt(start)} \u2013 ${fmt(end)}`;
+}
+
+function curatedGameLabel(entry) {
+  if (entry.game === 'klondike') return `Klondike \u00b7 Draw ${entry.draw}`;
+  if (entry.game === 'spider') return `Spider \u00b7 ${entry.suits} suit${entry.suits > 1 ? 's' : ''}`;
+  return 'FreeCell';
+}
+
+function renderCurated() {
+  const results = loadCuratedResults();
+  const dealt = CURATED_DEALS.filter(entry => results[entry.key]).length;
+  const won = CURATED_DEALS.filter(entry => results[entry.key] === 'win').length;
+  curatedRateEl.textContent = dealt
+    ? `${dealt} of ${CURATED_DEALS.length} played \u00b7 ${won} won`
+    : 'None played yet \u2014 pick one and deal it';
+
+  curatedListEl.textContent = '';
+  for (const entry of CURATED_DEALS) {
+    const result = results[entry.key];
+
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'curated-row'
+      + (result === 'win' ? ' is-win' : result === 'loss' ? ' is-loss' : '');
+
+    const main = document.createElement('span');
+    main.className = 'curated-main';
+    const name = document.createElement('span');
+    name.className = 'curated-name';
+    const tag = document.createElement('b');
+    tag.className = `curated-tag tag-${entry.tag}`;
+    tag.textContent = entry.tag;
+    name.append(tag, document.createTextNode(curatedGameLabel(entry)));
+    const note = document.createElement('span');
+    note.className = 'curated-note';
+    note.textContent = entry.note;
+    main.append(name, note);
+
+    const side = document.createElement('span');
+    side.className = 'curated-side';
+    const deal = document.createElement('span');
+    deal.className = 'curated-deal';
+    deal.textContent = `#${entry.seed}`;
+    const mark = document.createElement('span');
+    mark.className = 'curated-mark';
+    mark.textContent = result === 'win' ? '\u2713' : result === 'loss' ? '\u2715' : '\u2014';
+    side.append(deal, mark);
+
+    row.append(main, side);
+    row.addEventListener('click', () => {
+      dailyPanel.hidden = true;
+      startNewGame({
+        seed: entry.seed,
+        game: entry.game,
+        suits: entry.suits,
+        drawCount: entry.draw,
+        curated: entry.key,
+      });
+    });
+    curatedListEl.appendChild(row);
+  }
 }
 
 function renderMonthly() {
@@ -1205,7 +1320,7 @@ function renderBadges() {
 // weekly and monthly archives, recent deals and the theme — carried as one
 // paste-able text block. The unfinished-game snapshot and one-off session
 // flags are not records, so they stay out of it.
-const BACKUP_KEYS = [STATS_KEY, STORE_KEY, DAILY_KEY, WEEK_KEY, MONTH_KEY, DEALS_KEY, THEME_KEY];
+const BACKUP_KEYS = [STATS_KEY, STORE_KEY, DAILY_KEY, WEEK_KEY, MONTH_KEY, CURATED_KEY, DEALS_KEY, THEME_KEY];
 let backupStatusTimer = null;
 
 function showBackupStatus(message) {
@@ -1407,6 +1522,7 @@ function checkWin() {
   if (daily) recordDailyResult(daily, 'win');
   if (weekly) recordWeeklyResult('win');
   if (monthly) recordMonthlyResult('win');
+  if (curated) recordCuratedResult('win');
 
   winTextEl.textContent = mode === 'spider'
     ? 'All eight runs cleared off the board.'
@@ -2107,7 +2223,12 @@ function startNewGame(options = {}) {
     if (daily) recordDailyResult(daily, 'loss');
     if (weekly) recordWeeklyResult('loss');
     if (monthly) recordMonthlyResult('loss');
+    if (curated) recordCuratedResult('loss');
   }
+
+  // The game type may be chosen by the caller (a curated deal), but only
+  // after the abandoned game was scored under its own type.
+  if (options.game) mode = options.game;
 
   const seed = options.seed != null
     ? Number(options.seed) >>> 0
@@ -2128,6 +2249,7 @@ function startNewGame(options = {}) {
   daily = options.daily || null;
   weekly = options.weekly || null;
   monthly = options.monthly || null;
+  curated = options.curated || null;
   rememberDeal(state.seed);
   baseScore = 0;
   history = [{ state, score: 0 }];
@@ -2206,6 +2328,7 @@ modeBtn.addEventListener('click', () => {
   daily = null;
   weekly = null;
   monthly = null;
+  curated = null;
   startNewGame();
 });
 dailyBtn.addEventListener('click', openDailyPanel);
