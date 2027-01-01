@@ -1000,13 +1000,36 @@ body {
 
 .deal-recent {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
+  flex-direction: column;
+  gap: 6px;
   margin: 0 0 18px;
 }
 
 .deal-recent:empty { display: none; }
+
+.deal-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+
+.deal-star {
+  width: 34px;
+  height: 34px;
+  border: none;
+  background: transparent;
+  color: rgba(190, 210, 255, 0.45);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+
+.deal-row.is-fav .deal-star {
+  color: #ffd76a;
+  text-shadow: 0 0 10px rgba(255, 215, 106, 0.5);
+}
 
 
 /* ---------------------------------------------------------- theme panel --- */

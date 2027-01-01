@@ -120,6 +120,7 @@ const SAVE_KEY = 'arful-solitary.save.v1';
 const WEEK_KEY = 'arful-solitary.weekly.v1';
 const MONTH_KEY = 'arful-solitary.monthly.v1';
 const CURATED_KEY = 'arful-solitary.curated.v1';
+const FAV_KEY = 'arful-solitary.favorites.v1';
 const RECENT_DEALS_MAX = 6;
 
 let drawCount = 1;
@@ -630,15 +631,72 @@ function rememberDeal(seed) {
   }
 }
 
+function loadFavorites() {
+  try {
+    const raw = localStorage.getItem(FAV_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (Array.isArray(parsed)) {
+      return parsed.filter(n => Number.isInteger(n) && n > 0);
+    }
+  } catch (err) {
+    // storage unavailable: no favourites to show
+  }
+  return [];
+}
+
+function saveFavorites(list) {
+  try {
+    localStorage.setItem(FAV_KEY, JSON.stringify(list));
+  } catch (err) {
+    // storage unavailable: favourites just stay for this session
+  }
+}
+
+function toggleFavorite(seed) {
+  const list = loadFavorites();
+  const at = list.indexOf(seed);
+  if (at >= 0) list.splice(at, 1);
+  else list.unshift(seed);
+  saveFavorites(list);
+}
+
 function renderRecentDeals() {
+  const recent = loadRecentDeals();
+  const favourites = loadFavorites();
+  // Favourites float to the top; a stable sort keeps recency inside each group.
+  const ordered = [...recent].sort((a, b) => {
+    const fa = favourites.includes(a) ? 0 : 1;
+    const fb = favourites.includes(b) ? 0 : 1;
+    return fa - fb;
+  });
+
   dealRecent.textContent = '';
-  for (const seed of loadRecentDeals()) {
+  for (const seed of ordered) {
+    const favourite = favourites.includes(seed);
+
+    const row = document.createElement('div');
+    row.className = 'deal-row' + (favourite ? ' is-fav' : '');
+
+    const star = document.createElement('button');
+    star.type = 'button';
+    star.className = 'deal-star';
+    star.textContent = favourite ? '\u2605' : '\u2606';
+    star.setAttribute('aria-label', favourite
+      ? `Remove deal ${seed} from favourites`
+      : `Add deal ${seed} to favourites`);
+    star.addEventListener('click', () => {
+      toggleFavorite(seed);
+      renderRecentDeals();
+    });
+
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn btn-small';
     btn.textContent = `#${seed}`;
     btn.addEventListener('click', () => dealNumber(seed));
-    dealRecent.appendChild(btn);
+
+    row.append(star, btn);
+    dealRecent.appendChild(row);
   }
 }
 
@@ -1320,7 +1378,7 @@ function renderBadges() {
 // weekly and monthly archives, recent deals and the theme — carried as one
 // paste-able text block. The unfinished-game snapshot and one-off session
 // flags are not records, so they stay out of it.
-const BACKUP_KEYS = [STATS_KEY, STORE_KEY, DAILY_KEY, WEEK_KEY, MONTH_KEY, CURATED_KEY, DEALS_KEY, THEME_KEY];
+const BACKUP_KEYS = [STATS_KEY, STORE_KEY, DAILY_KEY, WEEK_KEY, MONTH_KEY, CURATED_KEY, FAV_KEY, DEALS_KEY, THEME_KEY];
 let backupStatusTimer = null;
 
 function showBackupStatus(message) {
