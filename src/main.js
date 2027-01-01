@@ -2,6 +2,7 @@ import {
   newGame, applyMove, isWon, isRun, isRed, rankOf, suitOf,
   scoreDelta, SCORE, findHint, findAutoMove,
   dailySeed, weeklySeed, weekStart, monthlySeed,
+  canStackOnTableau, canPlaceOnFoundation,
   SUIT_SYMBOLS, RANK_LABELS,
 } from './rules.js';
 import {
@@ -81,6 +82,9 @@ const backupImportBtn = document.getElementById('backup-import');
 const backupTextEl = document.getElementById('backup-text');
 const backupStatusEl = document.getElementById('backup-status');
 const winChartEl = document.getElementById('win-chart');
+const stuckEl = document.getElementById('stuck');
+const stuckUndoBtn = document.getElementById('stuck-undo');
+const stuckNewBtn = document.getElementById('stuck-new');
 const sparkleCanvas = document.getElementById('sparkle');
 const soundBtn = document.getElementById('sound');
 const ambientBtn = document.getElementById('ambient');
@@ -420,6 +424,7 @@ function updateHud() {
   modeBtn.textContent = mode === 'klondike' ? 'Spider'
     : mode === 'spider' ? 'FreeCell' : 'Klondike';
   movesEl.textContent = String(cursor);
+  stuckEl.hidden = !(!won && !timedOut && !replaying && !autoRunning && isStuck());
   updateSoundButton();
   updateAmbientButton();
   updateStats();
@@ -1985,6 +1990,86 @@ function stepHistory(delta) {
   if (!replaying) saveGame();
 }
 
+// ------------------------------------------------------- stuck detection ---
+
+// True when not a single legal move is left: in Klondike the stock and waste
+// are both spent and the tableau is dead, in FreeCell every cell is taken,
+// nothing can go home and no run can land. A win that is one move away is by
+// definition a legal move, so the banner can never appear then.
+function isStuck() {
+  if (activeRules().isWon(state)) return false;
+  if (mode === 'klondike') return klondikeStuck();
+  if (mode === 'freecell') return freecellStuck();
+  return false;
+}
+
+function klondikeStuck() {
+  if (state.stock.length || state.waste.length) return false; // a draw remains
+
+  for (const column of state.tableau) {
+    const top = column[column.length - 1];
+    if (top && top.faceUp && canPlaceOnFoundation(state, top.id)) return false;
+  }
+  return !klondikeTableauMoveExists();
+}
+
+function klondikeTableauMoveExists() {
+  for (let from = 0; from < state.tableau.length; from++) {
+    const column = state.tableau[from];
+    for (let i = column.length - 1; i >= 0; i--) {
+      if (!column[i].faceUp) break; // face-up cards always sit above the hidden ones
+      if (!isRun(column.slice(i))) continue;
+      for (let to = 0; to < state.tableau.length; to++) {
+        if (to === from) continue;
+        if (canStackOnTableau(state, column[i].id, to)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function freecellStuck() {
+  for (const column of state.tableau) {
+    const top = column[column.length - 1];
+    if (top && freecellRules.canPlaceOnFoundation(state, top.id)) return false;
+  }
+  for (const card of state.cells) {
+    if (card && freecellRules.canPlaceOnFoundation(state, card.id)) return false;
+  }
+
+  // An open cell is an escape hatch for any column top card.
+  if (freecellRules.freeCells(state) > 0 && state.tableau.some(column => column.length)) {
+    return false;
+  }
+
+  // Parked cell cards can still come down.
+  for (const card of state.cells) {
+    if (!card) continue;
+    for (let to = 0; to < state.tableau.length; to++) {
+      if (freecellRules.canStack(state, card, to)) return false;
+    }
+  }
+
+  return !freecellRunMoveExists();
+}
+
+function freecellRunMoveExists() {
+  for (let from = 0; from < state.tableau.length; from++) {
+    const column = state.tableau[from];
+    for (let i = 0; i < column.length; i++) {
+      const run = column.slice(i);
+      if (!freecellRules.isRun(run)) continue;
+      for (let to = 0; to < state.tableau.length; to++) {
+        if (to === from) continue;
+        if (!freecellRules.canStack(state, run[0], to)) continue;
+        if (run.length > freecellRules.maxRunSize(state, { source: from, destination: to })) continue;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 // --------------------------------------------------------------- pointer ---
 
 function targetAt(clientX, clientY) {
@@ -2437,6 +2522,8 @@ shareBtn.addEventListener('click', shareWin);
 winReplayBtn.addEventListener('click', startReplay);
 replayNextBtn.addEventListener('click', replayNext);
 replaySkipBtn.addEventListener('click', replaySkip);
+stuckUndoBtn.addEventListener('click', () => stepHistory(-1));
+stuckNewBtn.addEventListener('click', () => startNewGame());
 difficultyBtn.addEventListener('click', () => {
   if (mode === 'spider') {
     startNewGame({ suits: spiderSuits === 1 ? 2 : spiderSuits === 2 ? 4 : 1 });

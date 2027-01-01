@@ -53,7 +53,7 @@ export function maxRunSize(state, { source = -1, destination = -1 } = {}) {
   return (freeCells(state) + 1) * Math.pow(2, empties);
 }
 
-function canStack(state, card, column) {
+export function canStack(state, card, column) {
   const target = state.tableau[column];
   if (!target) return false;
   if (!target.length) return true;
@@ -61,7 +61,7 @@ function canStack(state, card, column) {
   return top.faceUp && isRed(top.id) !== isRed(card.id) && rankOf(top.id) === rankOf(card.id) + 1;
 }
 
-function canPlaceOnFoundation(state, cardId) {
+export function canPlaceOnFoundation(state, cardId) {
   const pile = state.foundations[suitOf(cardId)];
   const top = pile.length ? pile[pile.length - 1] : null;
   return top ? rankOf(top.id) + 1 === rankOf(cardId) : rankOf(cardId) === 0;

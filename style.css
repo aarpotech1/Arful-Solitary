@@ -868,6 +868,34 @@ body {
   box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.35);
 }
 
+.stuck {
+  position: fixed;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 1400;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 16px;
+  border: 1px solid rgba(255, 215, 106, 0.4);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(28, 40, 82, 0.9), rgba(9, 14, 34, 0.92));
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(200, 222, 255, 0.14);
+}
+
+.stuck[hidden] { display: none; }
+
+.stuck-text {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffe9a8;
+  white-space: nowrap;
+}
+
 .win-chart {
   display: flex;
   align-items: stretch;
